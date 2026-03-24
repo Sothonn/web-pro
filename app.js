@@ -29,6 +29,25 @@ const els = {
   actionVal: document.getElementById('actionVal'),
   gateVal: document.getElementById('gateVal'),
   scoreVal: document.getElementById('scoreVal'),
+  signalLivePill: document.getElementById('signalLivePill'),
+  signalStrengthPill: document.getElementById('signalStrengthPill'),
+  signalStatusVal: document.getElementById('signalStatusVal'),
+  signalDirectionVal: document.getElementById('signalDirectionVal'),
+  signalLeadVal: document.getElementById('signalLeadVal'),
+  signalInstructionVal: document.getElementById('signalInstructionVal'),
+  signalWindowVal: document.getElementById('signalWindowVal'),
+  signalTriggerVal: document.getElementById('signalTriggerVal'),
+  signalTriggerList: document.getElementById('signalTriggerList'),
+  signalInvalidationVal: document.getElementById('signalInvalidationVal'),
+  signalInvalidationList: document.getElementById('signalInvalidationList'),
+  signalReasonCodes: document.getElementById('signalReasonCodes'),
+  signalConfidenceBox: document.getElementById('signalConfidenceBox'),
+  signalWhyToggleBtn: document.getElementById('signalWhyToggleBtn'),
+  signalWhyBody: document.getElementById('signalWhyBody'),
+  signalConfirmedList: document.getElementById('signalConfirmedList'),
+  signalProxyList: document.getElementById('signalProxyList'),
+  signalMissingList: document.getElementById('signalMissingList'),
+  signalNotStrongerList: document.getElementById('signalNotStrongerList'),
   chartCanvas: document.getElementById('chartCanvas'),
   chartMeta: document.getElementById('chartMeta'),
   marketMapBox: document.getElementById('marketMapBox'),
@@ -114,6 +133,7 @@ function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.
 function clearNode(node) { while (node.firstChild) node.removeChild(node.firstChild); }
 function fmt(v, d=2) { const n = Number(v); return Number.isFinite(n) ? n.toFixed(d) : '--'; }
 function human(text) { return String(text || '').replace(/_/g,' '); }
+function labelCase(text) { return String(text || '').replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase()).trim(); }
 function fmtTimeDiff(minutes) { if (minutes == null) return '--'; const abs = Math.abs(minutes); const h = Math.floor(abs / 60); const m = abs % 60; return `${minutes < 0 ? '-' : ''}${h ? `${h}h ` : ''}${m}m`; }
 function toneClass(text) {
   const t = String(text || '').toLowerCase();
@@ -267,6 +287,45 @@ function drawChart() {
   });
 
   els.chartMeta.textContent = `${d.timeframe} · ${candles.length} candles · current ${fmt(d.markers.current)}`;
+}
+
+
+function renderSignalBox() {
+  const s = state.data.intelligence.signalBox;
+  renderPill(els.signalLivePill, s.status);
+  renderPill(els.signalStrengthPill, s.strength);
+  els.signalStatusVal.textContent = s.status;
+  els.signalDirectionVal.textContent = s.direction;
+  els.signalLeadVal.textContent = s.lead;
+  els.signalInstructionVal.textContent = s.traderInstruction;
+  els.signalWindowVal.textContent = s.executionWindow;
+  els.signalTriggerVal.textContent = s.triggerHeadline;
+  els.signalInvalidationVal.textContent = s.invalidationHeadline;
+
+  clearNode(els.signalTriggerList);
+  (s.triggerList.length ? s.triggerList : ['No extra trigger detail.']).forEach(item => line(els.signalTriggerList, item));
+  clearNode(els.signalInvalidationList);
+  (s.invalidationList.length ? s.invalidationList : ['No invalidation detail loaded.']).forEach(item => line(els.signalInvalidationList, item));
+  clearNode(els.signalReasonCodes);
+  (s.reasonCodes.length ? s.reasonCodes : ['PASS: No active reason code is blocking this card.']).forEach(item => line(els.signalReasonCodes, typeof item === 'string' ? item : `${item.code}: ${item.text}`));
+  clearNode(els.signalConfidenceBox);
+  Object.entries(s.confidenceSnapshot).forEach(([k, v]) => line(els.signalConfidenceBox, `${labelCase(k)}: ${v}`));
+
+  clearNode(els.signalConfirmedList);
+  (s.explain.confirmed.length ? s.explain.confirmed : ['No confirmed factors loaded.']).forEach(item => line(els.signalConfirmedList, item));
+  clearNode(els.signalProxyList);
+  (s.explain.proxy.length ? s.explain.proxy : ['No proxy factors loaded.']).forEach(item => line(els.signalProxyList, item));
+  clearNode(els.signalMissingList);
+  (s.explain.missing.length ? s.explain.missing : ['Nothing additional is currently missing.']).forEach(item => line(els.signalMissingList, item));
+  clearNode(els.signalNotStrongerList);
+  (s.explain.notStronger.length ? s.explain.notStronger : ['No major weakness is being flagged.']).forEach(item => line(els.signalNotStrongerList, item));
+
+  const card = document.getElementById('signalBoxCard');
+  if (card) {
+    card.classList.remove('signal-no','signal-watch','signal-conditional','signal-valid');
+    const cls = s.status.includes('VALID') ? 'signal-valid' : s.status.includes('CONDITIONAL') ? 'signal-conditional' : s.status.includes('WATCHLIST') ? 'signal-watch' : 'signal-no';
+    card.classList.add(cls);
+  }
 }
 
 function renderBrief() {

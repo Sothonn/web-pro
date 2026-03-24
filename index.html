@@ -71,6 +71,73 @@
         </div>
       </section>
 
+      <section id="signalBoxCard" class="card glass signal-box-pro focus-target-section">
+        <div class="section-head signal-head">
+          <div>
+            <div class="eyebrow">Decision card</div>
+            <h2>Signal Box Pro</h2>
+          </div>
+          <div class="signal-mini-pills">
+            <span id="signalLivePill" class="pill">--</span>
+            <span id="signalStrengthPill" class="pill">--</span>
+          </div>
+        </div>
+
+        <div class="signal-hero">
+          <div class="signal-main">
+            <div class="signal-label">Signal status</div>
+            <div id="signalStatusVal" class="signal-status">--</div>
+            <div id="signalDirectionVal" class="signal-direction">--</div>
+            <p id="signalLeadVal" class="signal-lead">--</p>
+          </div>
+          <div class="signal-side">
+            <div class="signal-stack-card">
+              <div class="k">Trader instruction</div>
+              <div id="signalInstructionVal" class="big">--</div>
+            </div>
+            <div class="signal-stack-card">
+              <div class="k">Execution window</div>
+              <div id="signalWindowVal" class="big">--</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="signal-grid">
+          <div class="signal-panel">
+            <div class="line-title">Trigger</div>
+            <div id="signalTriggerVal" class="signal-summary">--</div>
+            <div id="signalTriggerList" class="stack tiny"></div>
+          </div>
+          <div class="signal-panel">
+            <div class="line-title">Invalidation</div>
+            <div id="signalInvalidationVal" class="signal-summary">--</div>
+            <div id="signalInvalidationList" class="stack tiny"></div>
+          </div>
+          <div class="signal-panel">
+            <div class="line-title">Reason codes</div>
+            <div id="signalReasonCodes" class="stack tiny"></div>
+          </div>
+          <div class="signal-panel">
+            <div class="line-title">Confidence snapshot</div>
+            <div id="signalConfidenceBox" class="stack tiny"></div>
+          </div>
+        </div>
+
+        <div class="signal-actions-row">
+          <button id="signalWhyToggleBtn" class="btn small ghost">Why this signal?</button>
+        </div>
+
+        <div id="signalWhyBody" class="signal-why hidden">
+          <div class="why-body">
+            <div class="signal-panel"><div class="line-title">Confirmed</div><div id="signalConfirmedList" class="stack tiny"></div></div>
+            <div class="signal-panel"><div class="line-title">Proxy</div><div id="signalProxyList" class="stack tiny"></div></div>
+            <div class="signal-panel"><div class="line-title">Missing / wait</div><div id="signalMissingList" class="stack tiny"></div></div>
+            <div class="signal-panel"><div class="line-title">Why not stronger?</div><div id="signalNotStrongerList" class="stack tiny"></div></div>
+          </div>
+        </div>
+      </section>
+
+
       <section class="grid two">
         <article class="card glass accent">
           <div class="section-head">
