@@ -877,7 +877,7 @@ function buildDashboard(payload) {
   const narrativeFlow = buildNarrativeFlow({ pdlSweep, pdhSweep, stateMachine, setupGate });
   const dailyBrief = buildDailyBrief({ structuralBias, setupGate, stateMachine, session, newsVerdict: newsRisk.verdict, scenarioTree });
   const smartFocus = buildSmartFocus({ newsVerdict: newsRisk.verdict, contradiction, pdlSweep, pdhSweep, setupGate, structuralBias, sessionMode: session.mode, scenarioTree });
-  const signalBox = buildSignalBox({ structuralBias, setupGate, contradiction, scenarioTree, confidenceSplit, pdlSweep, pdhSweep, pdh: prevDayHigh, pdl: prevDayLow, currentPrice, eq, dailyOpen, sessionMode: session.mode, sessionName: session.current, nextSessionName: session.next, newsVerdict: newsRisk.verdict, integrity, displacement, totalScore, freshness });
+  const signalBox = buildSignalBox({ structuralBias, setupGate, contradiction, scenarioTree, confidenceSplit, pdlSweep, pdhSweep, pdh, pdl, currentPrice, eq, dailyOpen, sessionMode: session.mode, sessionName: session.current, nextSessionName: session.next, newsVerdict: newsRisk.verdict, integrity, displacement, totalScore, freshness });
 
   const topTail = topAndTail(chart);
   const replayFrames = buildReplayFrames(replaySeries, pdh, pdl, eq);
