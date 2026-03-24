@@ -11,149 +11,149 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <div class="bg-grid"></div>
-  <header class="topbar container">
-    <div>
-      <div class="brand-row">
-        <div class="brand-badge">WP</div>
-        <div>
-          <div class="eyebrow">Live OANDA XAUUSD website</div>
-          <h1>Web Pro</h1>
-        </div>
+  <div class="bg"></div>
+  <div class="glow glow-a"></div>
+  <div class="glow glow-b"></div>
+  <header class="shell topbar">
+    <div class="brand-wrap">
+      <div class="brand-mark">WP</div>
+      <div>
+        <div class="eyebrow">OANDA live ICT / IPDA workspace</div>
+        <h1>Web Pro</h1>
+        <p class="tagline">Smart refresh, chart, session intelligence, news risk, replay, alerts, journal, scorecard, multi-symbol mode, and correlation panel.</p>
       </div>
-      <p class="subtext">No public login form. No exposed OANDA token. Live XAUUSD pricing and automatic ICT / IPDA-style analysis run from server-side credentials only.</p>
     </div>
     <div class="top-actions">
-      <button id="refreshBtn" class="btn primary">Refresh now</button>
-      <button id="autoBtn" class="btn ghost" data-on="true">Auto refresh: On</button>
+      <button id="refreshBtn" class="btn primary">Refresh</button>
+      <button id="autoBtn" class="btn ghost">Auto: On</button>
+      <button id="notifBtn" class="btn ghost">Alerts</button>
     </div>
   </header>
 
-  <main class="container layout">
-    <section class="hero card glass">
-      <div class="hero-main">
-        <div class="status-row">
-          <span class="pill green">Server-side OANDA</span>
-          <span class="pill blue">Auto analysis</span>
-          <span class="pill amber">Educational only</span>
+  <main class="shell main-grid">
+    <section class="hero glass card">
+      <div class="hero-head">
+        <div class="seg-row">
+          <div id="symbolTabs" class="seg"></div>
+          <div id="tfTabs" class="seg"></div>
         </div>
-        <div class="price-wrap">
-          <div>
-            <div class="label">XAUUSD</div>
-            <div id="livePrice" class="price">--</div>
-            <div id="quoteTime" class="muted">Waiting for quote...</div>
-          </div>
-          <div class="mini-grid">
-            <div class="mini-stat">
-              <div class="mini-label">Bid</div>
-              <div id="bidVal" class="mini-value">--</div>
-            </div>
-            <div class="mini-stat">
-              <div class="mini-label">Ask</div>
-              <div id="askVal" class="mini-value">--</div>
-            </div>
-            <div class="mini-stat">
-              <div class="mini-label">Spread</div>
-              <div id="spreadVal" class="mini-value">--</div>
-            </div>
-            <div class="mini-stat">
-              <div class="mini-label">Mode</div>
-              <div id="modeVal" class="mini-value">--</div>
-            </div>
-          </div>
+        <div class="status-pills">
+          <span id="freshnessPill" class="pill live">Live</span>
+          <span id="modePill" class="pill">Mode</span>
+          <span id="sessionPill" class="pill">Session</span>
+          <span id="newsPill" class="pill">News</span>
         </div>
       </div>
-      <div class="hero-side">
-        <div class="side-card">
-          <div class="side-label">Combined Bias</div>
-          <div id="biasVal" class="side-value">--</div>
+      <div class="hero-body">
+        <div class="price-panel">
+          <div class="overline" id="symbolLabel">XAU_USD</div>
+          <div id="priceVal" class="price">--</div>
+          <div id="quoteTime" class="muted">Waiting for price...</div>
+          <div class="mini-stats four">
+            <div class="stat glass inset"><div class="k">Bid</div><div id="bidVal" class="v">--</div></div>
+            <div class="stat glass inset"><div class="k">Ask</div><div id="askVal" class="v">--</div></div>
+            <div class="stat glass inset"><div class="k">Spread</div><div id="spreadVal" class="v">--</div></div>
+            <div class="stat glass inset"><div class="k">Auto</div><div id="refreshVal" class="v">--</div></div>
+          </div>
         </div>
-        <div class="side-card">
-          <div class="side-label">Actionability</div>
-          <div id="actionabilityVal" class="side-value">--</div>
-        </div>
-        <div class="side-card">
-          <div class="side-label">Grade / Confidence</div>
-          <div id="gradeConfidenceVal" class="side-value">--</div>
+        <div class="headline-cards">
+          <div class="headline-card glass inset"><div class="k">Combined Bias</div><div id="biasVal" class="big">--</div></div>
+          <div class="headline-card glass inset"><div class="k">Actionability</div><div id="actionVal" class="big">--</div></div>
+          <div class="headline-card glass inset"><div class="k">Score</div><div id="scoreVal" class="big">--</div></div>
         </div>
       </div>
     </section>
 
-    <section id="banner" class="banner hidden"></section>
+    <section class="chart-wrap card glass">
+      <div class="section-head"><h2>Live Chart</h2><div id="chartMeta" class="muted"></div></div>
+      <canvas id="chartCanvas" height="320"></canvas>
+      <div class="legend">
+        <span><i class="dot dot-blue"></i> Current price</span>
+        <span><i class="dot dot-amber"></i> PDH</span>
+        <span><i class="dot dot-red"></i> PDL</span>
+        <span><i class="dot dot-green"></i> Highest / Lowest</span>
+      </div>
+    </section>
 
-    <section class="grid-3">
-      <article class="card compact">
-        <h2>Service</h2>
-        <div id="serviceInfo" class="kv"></div>
+    <section class="grid two">
+      <article class="card glass">
+        <div class="section-head"><h2>ICT / IPDA Panels</h2><div class="muted">Signal components</div></div>
+        <div id="ictPanels" class="panel-grid"></div>
       </article>
-      <article class="card compact">
-        <h2>Session Metadata</h2>
-        <div id="sessionMeta" class="kv"></div>
-      </article>
-      <article class="card compact">
-        <h2>Live Market Data</h2>
-        <div id="marketData" class="kv"></div>
+      <article class="card glass">
+        <div class="section-head"><h2>Session Box</h2><div class="muted">Active / next / countdown</div></div>
+        <div id="sessionBox" class="panel-grid"></div>
       </article>
     </section>
 
-    <section class="grid-2">
-      <article class="card">
-        <h2>Data Integrity</h2>
-        <div id="integrity" class="kv"></div>
+    <section class="grid two">
+      <article class="card glass">
+        <div class="section-head"><h2>News / Calendar</h2><div class="muted">USD macro risk engine</div></div>
+        <div id="newsBox" class="stack"></div>
       </article>
-      <article class="card">
-        <h2>News Intelligence</h2>
-        <div id="news" class="kv"></div>
-      </article>
-    </section>
-
-    <section class="grid-2">
-      <article class="card">
-        <h2>Structural Inference Report</h2>
-        <div id="structure" class="stack"></div>
-      </article>
-      <article class="card">
-        <h2>Auto-Intelligence Report</h2>
-        <div id="autoIntel" class="kv"></div>
+      <article class="card glass">
+        <div class="section-head"><h2>Setup Scorecard</h2><div class="muted">100-point model</div></div>
+        <div id="scorecardBox" class="score-grid"></div>
       </article>
     </section>
 
-    <section class="grid-2">
-      <article class="card">
-        <h2>Setup Scorecard</h2>
-        <div id="scorecard" class="kv"></div>
+    <section class="grid two">
+      <article class="card glass">
+        <div class="section-head"><h2>Alerts</h2><div class="muted">Browser-side smart alerts</div></div>
+        <div class="alerts-grid">
+          <label><input type="checkbox" id="alertPdhPdl" checked> PDH / PDL touch</label>
+          <label><input type="checkbox" id="alertPd" checked> Premium / Discount entry</label>
+          <label><input type="checkbox" id="alertSession" checked> Session start</label>
+          <label><input type="checkbox" id="alertSpread" checked> Spread wide warning</label>
+          <label><input type="checkbox" id="alertAction" checked> Actionability change</label>
+        </div>
+        <div id="alertLog" class="stack tiny"></div>
       </article>
-      <article class="card">
-        <h2>Trade Journal</h2>
-        <div id="journal" class="kv"></div>
-      </article>
-    </section>
-
-    <section class="card">
-      <h2>Narrative Analysis</h2>
-      <p id="narrative" class="prose">Waiting for analysis...</p>
-    </section>
-
-    <section class="grid-2">
-      <article class="card">
-        <h2>Hypothetical Trade Plan</h2>
-        <pre id="tradePlan" class="codebox">Waiting for analysis...</pre>
-      </article>
-      <article class="card">
-        <h2>Source Audit</h2>
-        <div id="sourceAudit" class="stack"></div>
+      <article class="card glass">
+        <div class="section-head"><h2>SMT / Correlation</h2><div class="muted">Gold, DXY, yields, proxies</div></div>
+        <div id="correlationBox" class="stack"></div>
       </article>
     </section>
 
-    <section class="card accent">
-      <h2>Bottom Line</h2>
-      <p id="bottomLine" class="bottom-line">Waiting for analysis...</p>
+    <section class="grid two">
+      <article class="card glass">
+        <div class="section-head"><h2>Replay / Historical</h2><div class="muted">Yesterday + recent bias frames</div></div>
+        <div class="replay-head">
+          <button id="replayPrev" class="btn ghost small">Prev</button>
+          <input id="replaySlider" type="range" min="0" max="0" value="0" />
+          <button id="replayNext" class="btn ghost small">Next</button>
+        </div>
+        <div id="replayCard" class="panel-grid"></div>
+        <div id="historyList" class="stack tiny"></div>
+      </article>
+      <article class="card glass">
+        <div class="section-head"><h2>Trade Journal</h2><div class="muted">Saved locally on this device</div></div>
+        <div class="form-grid">
+          <div class="field"><label>Bias</label><input id="journalBias" /></div>
+          <div class="field"><label>Outcome</label><input id="journalOutcome" /></div>
+          <div class="field full"><label>Comment</label><textarea id="journalComment"></textarea></div>
+          <div class="field full"><label>Mistake / Lesson</label><textarea id="journalLesson"></textarea></div>
+          <div class="field full"><label>Screenshot</label><input id="journalShot" type="file" accept="image/*" /></div>
+        </div>
+        <div class="top-actions narrow">
+          <button id="saveJournalBtn" class="btn primary">Save Journal</button>
+          <button id="exportJournalBtn" class="btn ghost">Export JSON</button>
+          <button id="clearJournalBtn" class="btn ghost">Clear</button>
+        </div>
+        <div id="journalPreview" class="stack tiny"></div>
+      </article>
     </section>
 
-    <footer class="container footer">
-      <div>Web Pro</div>
-      <div id="footerMeta">Starting...</div>
-    </footer>
+    <section class="grid two">
+      <article class="card glass">
+        <div class="section-head"><h2>Service / Source Audit</h2><div class="muted">What the app is using</div></div>
+        <div id="metaBox" class="stack"></div>
+      </article>
+      <article class="card glass accent">
+        <div class="section-head"><h2>Bottom Line</h2><div class="muted">Direct conclusion</div></div>
+        <p id="bottomLine" class="bottom-line">Waiting...</p>
+      </article>
+    </section>
   </main>
 
   <script src="/app.js"></script>

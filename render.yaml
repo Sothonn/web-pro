@@ -15,11 +15,13 @@ services:
         value: Asia/Phnom_Penh
       - key: INSTRUMENT
         value: XAU_USD
-      - key: REFRESH_MS
-        value: "15000"
+      - key: SYMBOLS
+        value: XAU_USD,XAG_USD,EUR_USD,GBP_USD,BTC_USD
       - key: OANDA_ENV
         value: practice
       - key: OANDA_ACCOUNT_ID
         sync: false
       - key: OANDA_API_TOKEN
+        sync: false
+      - key: FMP_API_KEY
         sync: false
