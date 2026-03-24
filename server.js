@@ -982,6 +982,7 @@ function buildDashboard(payload) {
       narrativeFlow,
       dailyBrief,
       smartFocus,
+      signalBox,
       sessionPersonality: { name: session.current, note: session.personality },
       marketMap: { pdh: round(pdh), pdl: round(pdl), pwh: round(pwh), pwl: round(pwl), eq: round(eq), current: round(currentPrice), dailyOpen: round(dailyOpen) }
     },

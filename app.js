@@ -144,6 +144,11 @@ function toneClass(text) {
 }
 function line(container, text, cls='line-item') { container.append(el('div', cls, text)); }
 function renderPill(node, text) { node.textContent = text || '--'; node.className = `pill ${toneClass(text)}`; }
+function safeSection(name, fn) {
+  try { fn(); } catch (err) {
+    console.error(`[Web Pro] section failed: ${name}`, err);
+  }
+}
 function kv(container, title, value) { const card = el('div','mini-panel'); card.append(el('div','mini-k',title), el('div','mini-v', value == null ? '--' : String(value))); container.append(card); }
 
 async function getConfig() {
@@ -291,7 +296,29 @@ function drawChart() {
 
 
 function renderSignalBox() {
-  const s = state.data.intelligence.signalBox;
+  const s = state.data?.intelligence?.signalBox;
+  if (!s) {
+    els.signalStatusVal.textContent = 'NO SIGNAL';
+    els.signalDirectionVal.textContent = 'NEUTRAL';
+    els.signalLeadVal.textContent = 'Signal engine data unavailable; treating as no-signal until backend confirms state.';
+    els.signalInstructionVal.textContent = 'Wait';
+    els.signalWindowVal.textContent = state.data?.sessions?.next || '--';
+    els.signalTriggerVal.textContent = 'Backend signal payload missing';
+    els.signalInvalidationVal.textContent = 'Refresh after backend update';
+    clearNode(els.signalTriggerList); line(els.signalTriggerList, 'Signal payload missing from dashboard response.');
+    clearNode(els.signalInvalidationList); line(els.signalInvalidationList, 'Do not treat this card as actionable until it is populated.');
+    clearNode(els.signalReasonCodes); line(els.signalReasonCodes, 'S0: signal payload unavailable');
+    clearNode(els.signalConfidenceBox); line(els.signalConfidenceBox, 'Data: unavailable');
+    clearNode(els.signalConfirmedList); line(els.signalConfirmedList, 'No confirmed signal factors were returned.');
+    clearNode(els.signalProxyList); line(els.signalProxyList, 'No proxy signal factors were returned.');
+    clearNode(els.signalMissingList); line(els.signalMissingList, 'Backend signal engine needs to populate this card.');
+    clearNode(els.signalNotStrongerList); line(els.signalNotStrongerList, 'This card is being intentionally downgraded to no-signal.');
+    const card = document.getElementById('signalBoxCard');
+    if (card) { card.classList.remove('signal-watch','signal-conditional','signal-valid'); card.classList.add('signal-no'); }
+    renderPill(els.signalLivePill, 'No signal');
+    renderPill(els.signalStrengthPill, 'Unavailable');
+    return;
+  }
   renderPill(els.signalLivePill, s.status);
   renderPill(els.signalStrengthPill, s.strength);
   els.signalStatusVal.textContent = s.status;
@@ -670,33 +697,34 @@ function renderMetadata() {
 }
 
 function renderAll() {
-  renderHeader();
-  renderSignalBox();
-  drawChart();
-  renderMarketMap();
-  renderBrief();
-  renderFocus();
-  renderSetupGate();
-  renderWhyNoSetup();
-  renderContradiction();
-  renderStateMachine();
-  renderScenarioTree();
-  renderConfidenceSplit();
-  renderWhyBias();
-  renderDoNothing();
-  renderMarketDNA();
-  renderTrust();
-  renderSessionBox();
-  renderNews();
-  renderIctPanels();
-  renderScorecard();
-  renderNarrative();
-  renderCorrelation();
-  renderJournal();
-  renderMemory();
-  renderReplay();
-  renderMetadata();
+  safeSection('header', renderHeader);
+  safeSection('signalBox', renderSignalBox);
+  safeSection('chart', drawChart);
+  safeSection('marketMap', renderMarketMap);
+  safeSection('brief', renderBrief);
+  safeSection('focus', renderFocus);
+  safeSection('setupGate', renderSetupGate);
+  safeSection('whyNoSetup', renderWhyNoSetup);
+  safeSection('contradiction', renderContradiction);
+  safeSection('stateMachine', renderStateMachine);
+  safeSection('scenarioTree', renderScenarioTree);
+  safeSection('confidenceSplit', renderConfidenceSplit);
+  safeSection('whyBias', renderWhyBias);
+  safeSection('doNothing', renderDoNothing);
+  safeSection('marketDNA', renderMarketDNA);
+  safeSection('trust', renderTrust);
+  safeSection('sessionBox', renderSessionBox);
+  safeSection('news', renderNews);
+  safeSection('ictPanels', renderIctPanels);
+  safeSection('scorecard', renderScorecard);
+  safeSection('narrative', renderNarrative);
+  safeSection('correlation', renderCorrelation);
+  safeSection('journal', renderJournal);
+  safeSection('memory', renderMemory);
+  safeSection('replay', renderReplay);
+  safeSection('metadata', renderMetadata);
 }
+
 
 async function refreshNow() {
   try {
