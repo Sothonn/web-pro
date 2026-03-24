@@ -514,7 +514,7 @@ function buildSignalBox(ctx) {
 
   const hasCoreFields = [ctx.currentPrice, ctx.pdh, ctx.pdl, ctx.eq, ctx.dailyOpen].every(v => Number.isFinite(v));
   if (!hasCoreFields) {
-    reasonCodes.push({ code: 'S0', text: 'Core price / prior-day range fields are incomplete or stale.' });
+    reasonCodes.push({ code: 'S0', text: 'Core price or prior-day reference fields are incomplete.' });
   }
   if (!hasSweep) reasonCodes.push({ code: 'S1', text: 'No confirmed prior-day liquidity sweep yet.' });
   if (!inExecutionWindow) reasonCodes.push({ code: 'S2', text: 'Current session is not a live execution window.' });

@@ -293,42 +293,51 @@ function drawChart() {
 
 
 function renderSignalBox() {
-  const s = state.data.intelligence.signalBox;
-  renderPill(els.signalLivePill, s.status);
-  renderPill(els.signalStrengthPill, s.strength);
-  els.signalStatusVal.textContent = s.status;
-  els.signalDirectionVal.textContent = s.direction;
-  els.signalLeadVal.textContent = s.lead;
-  els.signalInstructionVal.textContent = s.traderInstruction;
-  els.signalWindowVal.textContent = s.executionWindow;
-  els.signalTriggerVal.textContent = s.triggerHeadline;
-  els.signalInvalidationVal.textContent = s.invalidationHeadline;
-  if (els.signalMeterFill) els.signalMeterFill.style.width = `${Math.max(8, Math.min(100, Number(s.strengthScore || 0)))}%`;
+  const s = state.data.intelligence.signalBox || {};
+  renderPill(els.signalLivePill, s.status || 'NO SIGNAL');
+  renderPill(els.signalStrengthPill, s.strength || 'Stand down');
+  els.signalStatusVal.textContent = s.status || 'NO SIGNAL';
+  els.signalDirectionVal.textContent = s.direction || 'NEUTRAL';
+  els.signalLeadVal.textContent = s.lead || 'No valid ICT setup currently.';
+  els.signalInstructionVal.textContent = s.traderInstruction || 'Stand down';
+  els.signalWindowVal.textContent = s.executionWindow || '--';
+  els.signalTriggerVal.textContent = s.triggerHeadline || 'Trigger';
+  els.signalInvalidationVal.textContent = s.invalidationHeadline || 'Invalidation';
+  const strengthScore = Math.max(8, Math.min(100, Number(s.strengthScore || 0)));
+  if (els.signalMeterFill) els.signalMeterFill.style.width = `${strengthScore}%`;
   if (els.signalMeterLabel) els.signalMeterLabel.textContent = `Signal strength ${Math.round(Number(s.strengthScore || 0))}/100`;
 
+  const dedupeList = (items, headline, fallback) => {
+    const arr = Array.isArray(items) ? items.filter(Boolean) : [];
+    const clean = arr.filter((item, idx) => idx === 0 ? String(item).trim() !== String(headline || '').trim() : true);
+    return clean.length ? clean : [fallback];
+  };
+
   clearNode(els.signalTriggerList);
-  (s.triggerList.length ? s.triggerList : ['No extra trigger detail.']).forEach(item => line(els.signalTriggerList, item));
+  dedupeList(s.triggerList, s.triggerHeadline, 'No extra trigger detail.').forEach(item => line(els.signalTriggerList, item));
   clearNode(els.signalInvalidationList);
-  (s.invalidationList.length ? s.invalidationList : ['No invalidation detail loaded.']).forEach(item => line(els.signalInvalidationList, item));
+  dedupeList(s.invalidationList, s.invalidationHeadline, 'No invalidation detail loaded.').forEach(item => line(els.signalInvalidationList, item));
   clearNode(els.signalReasonCodes);
-  (s.reasonCodes.length ? s.reasonCodes : ['PASS: No active reason code is blocking this card.']).forEach(item => line(els.signalReasonCodes, typeof item === 'string' ? item : `${item.code}: ${item.text}`));
+  ((s.reasonCodes && s.reasonCodes.length) ? s.reasonCodes : ['PASS: No active reason code is blocking this card.']).forEach(item => line(els.signalReasonCodes, typeof item === 'string' ? item : `${item.code}: ${item.text}`));
   clearNode(els.signalConfidenceBox);
   const confidenceOrder = ['data','structure','session','macroData','execution'];
-  confidenceOrder.filter(k => s.confidenceSnapshot[k] != null).forEach(k => line(els.signalConfidenceBox, `${labelCase(k)}: ${s.confidenceSnapshot[k]}`));
+  const confidenceLabels = { data: 'Data', structure: 'Structure', session: 'Session', macroData: 'Macro Data', execution: 'Execution' };
+  confidenceOrder.filter(k => s.confidenceSnapshot && s.confidenceSnapshot[k] != null).forEach(k => line(els.signalConfidenceBox, `${confidenceLabels[k]}: ${s.confidenceSnapshot[k]}`));
 
   clearNode(els.signalConfirmedList);
-  (s.explain.confirmed.length ? s.explain.confirmed : ['No confirmed factors loaded.']).forEach(item => line(els.signalConfirmedList, item));
+  ((s.explain && s.explain.confirmed && s.explain.confirmed.length) ? s.explain.confirmed : ['No confirmed factors loaded.']).forEach(item => line(els.signalConfirmedList, item));
   clearNode(els.signalProxyList);
-  (s.explain.proxy.length ? s.explain.proxy : ['No proxy factors loaded.']).forEach(item => line(els.signalProxyList, item));
+  ((s.explain && s.explain.proxy && s.explain.proxy.length) ? s.explain.proxy : ['No proxy factors loaded.']).forEach(item => line(els.signalProxyList, item));
   clearNode(els.signalMissingList);
-  (s.explain.missing.length ? s.explain.missing : ['Nothing additional is currently missing.']).forEach(item => line(els.signalMissingList, item));
+  ((s.explain && s.explain.missing && s.explain.missing.length) ? s.explain.missing : ['Nothing additional is currently missing.']).forEach(item => line(els.signalMissingList, item));
   clearNode(els.signalNotStrongerList);
-  (s.explain.notStronger.length ? s.explain.notStronger : ['No major weakness is being flagged.']).forEach(item => line(els.signalNotStrongerList, item));
+  ((s.explain && s.explain.notStronger && s.explain.notStronger.length) ? s.explain.notStronger : ['No major weakness is being flagged.']).forEach(item => line(els.signalNotStrongerList, item));
 
   const card = document.getElementById('signalBoxCard');
   if (card) {
     card.classList.remove('signal-no','signal-watch','signal-conditional','signal-valid');
-    const cls = s.status.includes('VALID') ? 'signal-valid' : s.status.includes('CONDITIONAL') ? 'signal-conditional' : s.status.includes('WATCHLIST') ? 'signal-watch' : 'signal-no';
+    const status = s.status || 'NO SIGNAL';
+    const cls = status.includes('VALID') ? 'signal-valid' : status.includes('CONDITIONAL') ? 'signal-conditional' : status.includes('WATCHLIST') ? 'signal-watch' : 'signal-no';
     card.classList.add(cls);
   }
 }
