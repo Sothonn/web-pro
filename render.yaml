@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: web-pro
+    runtime: node
+    plan: free
+    buildCommand: "npm install"
+    startCommand: "npm start"
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_NAME
+        value: Web Pro
+      - key: USER_TIMEZONE
+        value: Asia/Phnom_Penh
+      - key: INSTRUMENT
+        value: XAU_USD
+      - key: REFRESH_MS
+        value: "15000"
+      - key: OANDA_ENV
+        value: practice
+      - key: OANDA_ACCOUNT_ID
+        sync: false
+      - key: OANDA_API_TOKEN
+        sync: false

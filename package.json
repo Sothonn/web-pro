@@ -1,0 +1,12 @@
+{
+  "name": "web-pro-xauusd",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Web Pro: live OANDA XAUUSD site with automatic ICT/IPDA-style analysis",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js"
+  }
+}
