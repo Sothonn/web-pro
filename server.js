@@ -478,100 +478,172 @@ function buildSetupGate(ctx) {
 }
 
 
+
 function buildSignalBox(ctx) {
-  const direction = ctx.structuralBias.includes('BULL') ? 'LONG' : ctx.structuralBias.includes('BEAR') ? 'SHORT' : ctx.contradiction.status === 'CONFLICTED' ? 'MIXED' : 'NEUTRAL';
   const hasSweep = ctx.pdlSweep || ctx.pdhSweep;
-  let status = 'NO SIGNAL';
-  if (ctx.setupGate.status === 'ELIGIBLE' && ctx.sessionMode === 'LIVE' && ctx.newsVerdict === 'CLEAR' && ctx.contradiction.status === 'ALIGNED' && hasSweep && ctx.integrity === 'HIGH') {
-    status = 'VALID SIGNAL';
-  } else if ((ctx.setupGate.status === 'ELIGIBLE' || ctx.setupGate.status === 'WATCHLIST ONLY') && hasSweep) {
-    status = 'CONDITIONAL SIGNAL';
-  } else if (ctx.setupGate.status === 'WATCHLIST ONLY' || hasSweep || ctx.structuralBias !== 'NEUTRAL') {
-    status = 'WATCHLIST';
-  }
+  const aligned = ctx.contradiction.status === 'ALIGNED';
+  const conflicted = ctx.contradiction.status === 'CONFLICTED' || ctx.contradiction.status === 'BLOCKED';
+  const inExecutionWindow = ctx.sessionMode === 'LIVE';
+  const cleanNews = ctx.newsVerdict === 'CLEAR';
+  const blockedByNews = ctx.newsVerdict === 'HIGH RISK';
+  const strongIntegrity = ctx.integrity === 'HIGH';
+  const acceptableIntegrity = ctx.integrity === 'HIGH' || ctx.integrity === 'ACCEPTABLE';
+  const aboveEq = ctx.currentPrice != null && ctx.eq != null ? ctx.currentPrice > ctx.eq : false;
+  const belowEq = ctx.currentPrice != null && ctx.eq != null ? ctx.currentPrice < ctx.eq : false;
+  const aboveOpen = ctx.currentPrice != null && ctx.dailyOpen != null ? ctx.currentPrice > ctx.dailyOpen : false;
+  const belowOpen = ctx.currentPrice != null && ctx.dailyOpen != null ? ctx.currentPrice < ctx.dailyOpen : false;
+  const strongDisp = ctx.displacement === 'Strong';
+  const moderateDisp = ctx.displacement === 'Moderate';
+  const directionalLong = ctx.pdlSweep && (aboveEq || aboveOpen);
+  const directionalShort = ctx.pdhSweep && (belowEq || belowOpen);
 
-  const strength = ctx.totalScore >= 85 ? 'Strong' : ctx.totalScore >= 72 ? 'Developing' : ctx.totalScore >= 58 ? 'Weak' : 'Stand down';
-  const liveTag = ctx.freshness === 'Live' ? 'LIVE' : ctx.freshness === 'Delayed' ? 'DELAYED' : 'SLEEPING';
-
-  let lead = 'No valid ICT setup currently.';
-  if (status === 'VALID SIGNAL') lead = `${direction} conditions are aligned enough to monitor for execution on your chart.`;
-  else if (status === 'CONDITIONAL SIGNAL') lead = `${direction} idea is developing, but at least one key trigger is still missing.`;
-  else if (status === 'WATCHLIST') lead = 'Interesting context exists, but the card is still in observation mode.';
+  let direction = 'NEUTRAL';
+  if (directionalLong && !directionalShort) direction = 'LONG';
+  else if (directionalShort && !directionalLong) direction = 'SHORT';
+  else if (ctx.structuralBias.includes('BULL') && !ctx.structuralBias.includes('BEAR')) direction = 'LONG';
+  else if (ctx.structuralBias.includes('BEAR') && !ctx.structuralBias.includes('BULL')) direction = 'SHORT';
+  else if (conflicted) direction = 'MIXED';
 
   const triggerList = [];
+  const invalidationList = [];
   const confirmed = [];
   const proxy = [];
   const missing = [];
   const notStronger = [];
+  const reasonCodes = [];
 
-  if (ctx.pdlSweep) confirmed.push('Prior-day sell-side sweep confirmed.');
-  if (ctx.pdhSweep) confirmed.push('Prior-day buy-side sweep confirmed.');
-  if (ctx.currentPrice != null && ctx.eq != null) {
-    if (ctx.currentPrice > ctx.eq) confirmed.push('Price is trading above equilibrium.');
-    if (ctx.currentPrice < ctx.eq) confirmed.push('Price is trading below equilibrium.');
+  if (!ctx.currentPrice || !ctx.pdh || !ctx.pdl) {
+    reasonCodes.push({ code: 'S0', text: 'Core price / prior-day range fields are incomplete.' });
   }
-  if (ctx.currentPrice != null && ctx.dailyOpen != null) {
-    if (ctx.currentPrice > ctx.dailyOpen) confirmed.push('Price is holding above daily open.');
-    if (ctx.currentPrice < ctx.dailyOpen) confirmed.push('Price is holding below daily open.');
+  if (!hasSweep) reasonCodes.push({ code: 'S1', text: 'No confirmed prior-day liquidity sweep yet.' });
+  if (!inExecutionWindow) reasonCodes.push({ code: 'S2', text: 'Current session is not a live execution window.' });
+  if (!cleanNews) reasonCodes.push({ code: 'S3', text: `News verdict is ${ctx.newsVerdict}.` });
+  if (conflicted) reasonCodes.push({ code: 'S4', text: 'Evidence buckets are not aligned cleanly.' });
+  if (!(strongDisp || moderateDisp)) reasonCodes.push({ code: 'S5', text: 'Displacement / follow-through is still weak.' });
+  if (!acceptableIntegrity) reasonCodes.push({ code: 'S6', text: `Data integrity is ${ctx.integrity}.` });
+  if (direction === 'NEUTRAL' || direction === 'MIXED') reasonCodes.push({ code: 'S7', text: 'Directional bias is not resolved enough for an execution-grade signal.' });
+
+  if (ctx.pdlSweep) confirmed.push('Prior-day sell-side liquidity sweep is confirmed.');
+  if (ctx.pdhSweep) confirmed.push('Prior-day buy-side liquidity sweep is confirmed.');
+  if (aboveEq) confirmed.push('Price is trading above equilibrium.');
+  if (belowEq) confirmed.push('Price is trading below equilibrium.');
+  if (aboveOpen) confirmed.push('Price is holding above daily open.');
+  if (belowOpen) confirmed.push('Price is holding below daily open.');
+  if (inExecutionWindow) confirmed.push(`Active execution window: ${ctx.sessionName}.`);
+  if (cleanNews) confirmed.push('News timing is not actively blocking signal quality.');
+  if (aligned) confirmed.push('The contradiction engine is aligned.');
+  if (strongIntegrity) confirmed.push('Data integrity is high.');
+
+  if (moderateDisp) proxy.push('Displacement is moderate, not dominant.');
+  if (strongDisp) proxy.push('Displacement proxy is strong, but still not candle-level entry confirmation.');
+  if (ctx.sessionMode === 'PREP') proxy.push('Narrative context is developing before the next active session.');
+  if (ctx.structuralBias === 'NEUTRAL') proxy.push('The higher-level structural bias remains reduced / balanced.');
+
+  if (!hasSweep) missing.push('Need a confirmed PDH or PDL sweep first.');
+  if (direction === 'LONG' && !(aboveEq || aboveOpen)) missing.push('Need bullish acceptance above EQ / open cluster.');
+  if (direction === 'SHORT' && !(belowEq || belowOpen)) missing.push('Need bearish acceptance below EQ / open cluster.');
+  if (!inExecutionWindow) missing.push(`Need a live execution window, not ${ctx.sessionMode}.`);
+  if (!cleanNews) missing.push(`Need cleaner macro timing than ${ctx.newsVerdict}.`);
+  if (!(strongDisp || moderateDisp)) missing.push('Need stronger displacement / follow-through.');
+  if (!acceptableIntegrity) missing.push(`Need better integrity than ${ctx.integrity}.`);
+  if (direction === 'NEUTRAL' || direction === 'MIXED') missing.push('Need direction to resolve more clearly.');
+
+  if (blockedByNews) notStronger.push('High-risk news is actively capping signal quality.');
+  if (conflicted) notStronger.push('Contradictions remain unresolved.');
+  if (!strongIntegrity) notStronger.push(`Integrity is ${ctx.integrity}, not high.`);
+  if (!(strongDisp || moderateDisp)) notStronger.push('Displacement proxy remains weak.');
+  if (!hasSweep) notStronger.push('Without a sweep, the card must stay conservative.');
+  if (!inExecutionWindow) notStronger.push('Execution timing is not live enough yet.');
+
+  let status = 'NO SIGNAL';
+  if (blockedByNews || ctx.sessionMode === 'THIN' || ctx.sessionMode === 'WEEKEND' || !acceptableIntegrity) {
+    status = 'NO SIGNAL';
+  } else if (direction !== 'NEUTRAL' && direction !== 'MIXED' && hasSweep && inExecutionWindow && cleanNews && aligned && (strongDisp || moderateDisp) && acceptableIntegrity) {
+    status = 'VALID SIGNAL';
+  } else if (direction !== 'NEUTRAL' && hasSweep && (inExecutionWindow || ctx.sessionMode === 'PREP') && acceptableIntegrity) {
+    status = 'CONDITIONAL SIGNAL';
+  } else if (hasSweep || direction !== 'NEUTRAL' || ctx.structuralBias !== 'NEUTRAL') {
+    status = 'WATCHLIST';
   }
-  if (ctx.sessionMode === 'LIVE') confirmed.push('Session is in a live execution window.');
-  if (ctx.newsVerdict === 'CLEAR') confirmed.push('News timing is not actively blocking.');
-  if (ctx.contradiction.status === 'ALIGNED') confirmed.push('Major evidence buckets are aligned.');
 
-  if (ctx.displacement === 'Moderate') proxy.push('Displacement is moderate, not dominant.');
-  if (ctx.displacement === 'Strong') proxy.push('Displacement proxy is strong, but still not candle-confirmed execution structure.');
-  if (ctx.structuralBias.includes('LEAN')) proxy.push('Directional lean exists, but not full structural dominance.');
-  if (ctx.sessionMode === 'PREP') proxy.push('The narrative is in prep mode, not execution mode.');
+  let strength = 'Stand down';
+  if (status === 'WATCHLIST') strength = ctx.totalScore >= 72 ? 'Developing' : 'Weak';
+  if (status === 'CONDITIONAL SIGNAL') strength = ctx.totalScore >= 85 ? 'Strong' : 'Developing';
+  if (status === 'VALID SIGNAL') strength = ctx.totalScore >= 88 ? 'Confirmed' : 'Strong';
 
-  if (!hasSweep) missing.push('Need a confirmed prior-day liquidity sweep.');
-  if (ctx.sessionMode !== 'LIVE') missing.push('Need an active execution session.');
-  if (ctx.newsVerdict !== 'CLEAR') missing.push(`Need cleaner news timing than ${ctx.newsVerdict}.`);
-  if (ctx.displacement === 'Weak') missing.push('Need stronger displacement / follow-through.');
-  if (ctx.contradiction.status !== 'ALIGNED') missing.push('Need contradictions to resolve more cleanly.');
-  if (ctx.integrity !== 'HIGH') missing.push(`Need higher data integrity than ${ctx.integrity}.`);
-
-  if (direction === 'LONG') triggerList.push('Need discount hold / continued acceptance above EQ-open cluster.');
-  else if (direction === 'SHORT') triggerList.push('Need premium rejection / continued acceptance below EQ-open cluster.');
-  else triggerList.push('Need a cleaner directional break in structure or a sweep-and-reclaim sequence.');
-  (ctx.scenarioTree.waits || []).forEach(w => triggerList.push(`Wait for ${w}.`));
-
-  if (ctx.newsVerdict === 'HIGH RISK') notStronger.push('Major event risk is explicitly blocking aggressive language.');
-  if (ctx.contradiction.status === 'CONFLICTED') notStronger.push('Multiple components disagree.');
-  if (ctx.contradiction.status === 'BLOCKED') notStronger.push('The contradiction engine is blocking interpretation.');
-  if (ctx.integrity !== 'HIGH') notStronger.push(`Data integrity is ${ctx.integrity}.`);
-  if (ctx.displacement === 'Weak') notStronger.push('Displacement proxy remains weak.');
-  if (!hasSweep) notStronger.push('No prior-day sweep has been confirmed yet.');
-
-  const reasonCodes = ctx.setupGate.codes.length ? ctx.setupGate.codes : [{ code: 'PASS', text: 'No active reason code is blocking this card.' }];
-  const triggerHeadline = status === 'VALID SIGNAL' ? 'Trigger stack is sufficiently aligned.' : 'This idea still needs confirmation.';
-  const invalidationHeadline = ctx.scenarioTree.invalidation || 'See scenario tree for invalidation.';
-  const invalidationList = [
-    ctx.scenarioTree.invalidation || 'No invalidation text loaded.',
-    direction === 'LONG' ? 'If reclaimed bullish thresholds fail, downgrade immediately.' : direction === 'SHORT' ? 'If rejected bearish thresholds fail, downgrade immediately.' : 'If the market stays directionless, keep the card neutral.',
-    ctx.newsVerdict === 'CLEAR' ? 'News is not the active invalidation.' : `News can still degrade this setup from ${ctx.newsVerdict}.`
-  ];
+  let lead = 'No valid ICT setup currently.';
+  if (status === 'WATCHLIST') lead = direction === 'NEUTRAL' || direction === 'MIXED'
+    ? 'Context is interesting, but direction remains unresolved.'
+    : `${direction} context exists, but this is still watchlist-quality only.`;
+  if (status === 'CONDITIONAL SIGNAL') lead = `${direction} setup logic is developing; at least one trigger still needs confirmation.`;
+  if (status === 'VALID SIGNAL') lead = `${direction} setup conditions are aligned enough to monitor for execution on your chart.`;
 
   let traderInstruction = 'Stand down';
   if (status === 'WATCHLIST') traderInstruction = 'Watch';
   if (status === 'CONDITIONAL SIGNAL') traderInstruction = 'Prepare';
   if (status === 'VALID SIGNAL') traderInstruction = 'Eligible';
+  if (blockedByNews || ctx.sessionMode === 'THIN') traderInstruction = 'Do nothing';
 
-  const executionWindow = ctx.sessionMode === 'LIVE' ? `Active now · ${ctx.sessionName}` : ctx.nextSessionName ? `Next: ${ctx.nextSessionName}` : 'Too early / too late';
+  const executionWindow = status === 'VALID SIGNAL'
+    ? `Active now · ${ctx.sessionName}`
+    : inExecutionWindow
+      ? `Active now · ${ctx.sessionName}`
+      : ctx.nextSessionName
+        ? `Next: ${ctx.nextSessionName}`
+        : 'Too early / too late';
+
+  if (direction === 'LONG') {
+    triggerList.push('Need discount hold / continued acceptance above EQ-open cluster.');
+    if (ctx.pdlSweep) triggerList.push('Use the PDL sweep as the structural anchor.');
+    if (!aboveEq && !aboveOpen) triggerList.push('Wait for bullish reclaim above EQ or daily open.');
+    invalidationList.push('Lose reclaimed bullish thresholds and downgrade immediately.');
+    invalidationList.push('A failed hold back below EQ/open weakens the long case.');
+  } else if (direction === 'SHORT') {
+    triggerList.push('Need premium rejection / continued acceptance below EQ-open cluster.');
+    if (ctx.pdhSweep) triggerList.push('Use the PDH sweep as the structural anchor.');
+    if (!belowEq && !belowOpen) triggerList.push('Wait for bearish acceptance below EQ or daily open.');
+    invalidationList.push('Reclaiming rejected bearish thresholds invalidates the short case.');
+    invalidationList.push('A sustained move back above EQ/open weakens the short case.');
+  } else {
+    triggerList.push('Need a cleaner sweep-and-reclaim or sweep-and-reject sequence.');
+    triggerList.push('Direction must resolve before execution language is allowed.');
+    invalidationList.push('If price stays trapped inside the range, keep the card neutral.');
+  }
+
+  (ctx.scenarioTree.waits || []).forEach(w => triggerList.push(`Wait for ${w}.`));
+  invalidationList.unshift(ctx.scenarioTree.invalidation || 'No invalidation text loaded.');
+  invalidationList.push(cleanNews ? 'News is not the active invalidation risk.' : `News can still degrade this setup from ${ctx.newsVerdict}.`);
+
+  const triggerHeadline = status === 'VALID SIGNAL'
+    ? 'Trigger stack is sufficiently aligned.'
+    : status === 'CONDITIONAL SIGNAL'
+      ? 'One or more final triggers are still missing.'
+      : status === 'WATCHLIST'
+        ? 'Interesting context only — do not force execution.'
+        : 'No execution-grade signal is available right now.';
+
+  const invalidationHeadline = ctx.scenarioTree.invalidation || 'See scenario tree for invalidation.';
 
   return {
     status,
     direction,
     lead,
     strength,
-    liveTag,
+    liveTag: ctx.freshness === 'Live' ? 'LIVE' : ctx.freshness === 'Delayed' ? 'DELAYED' : 'SLEEPING',
     traderInstruction,
     executionWindow,
     triggerHeadline,
     triggerList,
     invalidationHeadline,
     invalidationList,
-    reasonCodes,
-    confidenceSnapshot: ctx.confidenceSplit,
+    reasonCodes: reasonCodes.length ? reasonCodes : [{ code: 'PASS', text: 'No active reason code is blocking this card.' }],
+    confidenceSnapshot: {
+      data: `${ctx.confidenceSplit.data.label} (${ctx.confidenceSplit.data.score})`,
+      structure: `${ctx.confidenceSplit.structure.label} (${ctx.confidenceSplit.structure.score})`,
+      session: `${ctx.confidenceSplit.session.label} (${ctx.confidenceSplit.session.score})`,
+      news: `${ctx.confidenceSplit.news.label} (${ctx.confidenceSplit.news.score})`,
+      execution: `${ctx.confidenceSplit.execution.label} (${ctx.confidenceSplit.execution.score})`
+    },
     explain: { confirmed, proxy, missing, notStronger }
   };
 }
