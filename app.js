@@ -671,6 +671,7 @@ function renderMetadata() {
 
 function renderAll() {
   renderHeader();
+  renderSignalBox();
   drawChart();
   renderMarketMap();
   renderBrief();
@@ -712,6 +713,7 @@ function bindEvents() {
   els.refreshBtn.onclick = refreshNow;
   els.autoBtn.onclick = () => { state.autoOn = !state.autoOn; scheduleNext(); };
   els.whyToggleBtn.onclick = () => els.whyBody.classList.toggle('hidden');
+  els.signalWhyToggleBtn.onclick = () => els.signalWhyBody.classList.toggle('hidden');
   els.saveJournalBtn.onclick = saveJournal;
   els.exportJournalBtn.onclick = exportMemory;
   els.clearJournalBtn.onclick = clearJournal;
