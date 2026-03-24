@@ -170,3 +170,18 @@ textarea{min-height:86px;resize:vertical}
 .signal-conditional{border-color:rgba(84,168,255,.30)}
 .signal-valid{border-color:rgba(51,209,143,.28)}
 @media (max-width:980px){.signal-hero,.signal-grid{grid-template-columns:1fr}}
+
+
+.signal-meter-wrap{margin:-2px 0 14px;padding:10px 12px 12px;border:1px solid rgba(255,255,255,.06);border-radius:18px;background:rgba(255,255,255,.025)}
+.signal-meter-head{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:8px}
+.signal-meter-title{font-size:11px;text-transform:uppercase;letter-spacing:.14em;color:#8ea8d8}
+.signal-meter-label{font-size:12px;color:#cfd9ef}
+.signal-meter-track{height:10px;border-radius:999px;background:rgba(255,255,255,.06);overflow:hidden}
+.signal-meter-fill{height:100%;width:8%;border-radius:999px;background:linear-gradient(90deg,#5ba6ff,#6fe3c1,#ffd688);box-shadow:0 0 24px rgba(111,227,193,.15)}
+.signal-box-pro .signal-panel .stack.tiny .line{padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.022);border:1px solid rgba(255,255,255,.045)}
+.signal-box-pro .signal-panel .line-title{margin-bottom:8px}
+.signal-box-pro .signal-stack-card .big{font-size:16px;line-height:1.25}
+.signal-watch .signal-meter-fill{background:linear-gradient(90deg,#9a6b00,#f5b942,#ffd688)}
+.signal-conditional .signal-meter-fill{background:linear-gradient(90deg,#4e7fff,#66c8ff,#8bd7ff)}
+.signal-valid .signal-meter-fill{background:linear-gradient(90deg,#36b37e,#57e4a8,#b9ffd9)}
+.signal-no .signal-meter-fill{background:linear-gradient(90deg,#6d7485,#9aa2b4)}

@@ -512,8 +512,9 @@ function buildSignalBox(ctx) {
   const notStronger = [];
   const reasonCodes = [];
 
-  if (!ctx.currentPrice || !ctx.pdh || !ctx.pdl) {
-    reasonCodes.push({ code: 'S0', text: 'Core price / prior-day range fields are incomplete.' });
+  const hasCoreFields = [ctx.currentPrice, ctx.pdh, ctx.pdl, ctx.eq, ctx.dailyOpen].every(v => Number.isFinite(v));
+  if (!hasCoreFields) {
+    reasonCodes.push({ code: 'S0', text: 'Core price / prior-day range fields are incomplete or stale.' });
   }
   if (!hasSweep) reasonCodes.push({ code: 'S1', text: 'No confirmed prior-day liquidity sweep yet.' });
   if (!inExecutionWindow) reasonCodes.push({ code: 'S2', text: 'Current session is not a live execution window.' });
@@ -614,6 +615,10 @@ function buildSignalBox(ctx) {
   invalidationList.unshift(ctx.scenarioTree.invalidation || 'No invalidation text loaded.');
   invalidationList.push(cleanNews ? 'News is not the active invalidation risk.' : `News can still degrade this setup from ${ctx.newsVerdict}.`);
 
+  const dedupeList = arr => [...new Set(arr.filter(Boolean).map(x => String(x).trim()).filter(Boolean))];
+  const cleanedTriggerList = dedupeList(triggerList);
+  const cleanedInvalidationList = dedupeList(invalidationList);
+
   const triggerHeadline = status === 'VALID SIGNAL'
     ? 'Trigger stack is sufficiently aligned.'
     : status === 'CONDITIONAL SIGNAL'
@@ -633,17 +638,18 @@ function buildSignalBox(ctx) {
     traderInstruction,
     executionWindow,
     triggerHeadline,
-    triggerList,
+    triggerList: cleanedTriggerList,
     invalidationHeadline,
-    invalidationList,
+    invalidationList: cleanedInvalidationList,
     reasonCodes: reasonCodes.length ? reasonCodes : [{ code: 'PASS', text: 'No active reason code is blocking this card.' }],
     confidenceSnapshot: {
       data: `${ctx.confidenceSplit.data.label} (${ctx.confidenceSplit.data.score})`,
       structure: `${ctx.confidenceSplit.structure.label} (${ctx.confidenceSplit.structure.score})`,
       session: `${ctx.confidenceSplit.session.label} (${ctx.confidenceSplit.session.score})`,
-      news: `${ctx.confidenceSplit.news.label} (${ctx.confidenceSplit.news.score})`,
+      macroData: `${ctx.confidenceSplit.news.label} (${ctx.confidenceSplit.news.score})`,
       execution: `${ctx.confidenceSplit.execution.label} (${ctx.confidenceSplit.execution.score})`
     },
+    strengthScore: status === 'VALID SIGNAL' ? Math.max(82, ctx.totalScore) : status === 'CONDITIONAL SIGNAL' ? Math.max(58, Math.min(81, ctx.totalScore)) : status === 'WATCHLIST' ? Math.max(34, Math.min(57, ctx.totalScore)) : Math.max(10, Math.min(33, ctx.totalScore)),
     explain: { confirmed, proxy, missing, notStronger }
   };
 }
@@ -871,7 +877,7 @@ function buildDashboard(payload) {
   const narrativeFlow = buildNarrativeFlow({ pdlSweep, pdhSweep, stateMachine, setupGate });
   const dailyBrief = buildDailyBrief({ structuralBias, setupGate, stateMachine, session, newsVerdict: newsRisk.verdict, scenarioTree });
   const smartFocus = buildSmartFocus({ newsVerdict: newsRisk.verdict, contradiction, pdlSweep, pdhSweep, setupGate, structuralBias, sessionMode: session.mode, scenarioTree });
-  const signalBox = buildSignalBox({ structuralBias, setupGate, contradiction, scenarioTree, confidenceSplit, pdlSweep, pdhSweep, currentPrice, eq, dailyOpen, sessionMode: session.mode, sessionName: session.current, nextSessionName: session.next, newsVerdict: newsRisk.verdict, integrity, displacement, totalScore, freshness });
+  const signalBox = buildSignalBox({ structuralBias, setupGate, contradiction, scenarioTree, confidenceSplit, pdlSweep, pdhSweep, pdh: prevDayHigh, pdl: prevDayLow, currentPrice, eq, dailyOpen, sessionMode: session.mode, sessionName: session.current, nextSessionName: session.next, newsVerdict: newsRisk.verdict, integrity, displacement, totalScore, freshness });
 
   const topTail = topAndTail(chart);
   const replayFrames = buildReplayFrames(replaySeries, pdh, pdl, eq);
@@ -982,7 +988,6 @@ function buildDashboard(payload) {
       narrativeFlow,
       dailyBrief,
       smartFocus,
-      signalBox,
       sessionPersonality: { name: session.current, note: session.personality },
       marketMap: { pdh: round(pdh), pdl: round(pdl), pwh: round(pwh), pwl: round(pwl), eq: round(eq), current: round(currentPrice), dailyOpen: round(dailyOpen) }
     },
