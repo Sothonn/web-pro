@@ -20,10 +20,7 @@ const dashboardCache = new Map();
 const snapshotStore = new Map();
 
 function json(res, status, payload) {
-  res.writeHead(status, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store'
-  });
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(payload));
 }
 
@@ -39,19 +36,13 @@ function sendFile(res, filePath, type) {
   });
 }
 
-function safeNum(v) {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : null;
-}
-
-function round(v, d = 2) {
-  return typeof v === 'number' && Number.isFinite(v) ? Number(v.toFixed(d)) : null;
-}
-
-function fmt(v, d = 2) {
-  const n = round(v, d);
-  return n == null ? null : n.toFixed(d);
-}
+function safeNum(v) { const n = Number(v); return Number.isFinite(n) ? n : null; }
+function round(v, d = 2) { return typeof v === 'number' && Number.isFinite(v) ? Number(v.toFixed(d)) : null; }
+function fmt(v, d = 2) { const n = round(v, d); return n == null ? null : n.toFixed(d); }
+function last(arr) { return arr && arr.length ? arr[arr.length - 1] : null; }
+function avg(arr) { const f = arr.filter(v => typeof v === 'number' && Number.isFinite(v)); return f.length ? f.reduce((a, b) => a + b, 0) / f.length : null; }
+function clamp(v, min, max) { return Math.min(max, Math.max(min, v)); }
+function sum(arr) { return arr.reduce((a, b) => a + b, 0); }
 
 function parseCandle(c) {
   const mid = c.mid || c.ask || c.bid || {};
@@ -65,17 +56,6 @@ function parseCandle(c) {
     volume: c.volume ?? null
   };
 }
-
-function last(arr) {
-  return arr && arr.length ? arr[arr.length - 1] : null;
-}
-
-function avg(arr) {
-  const f = arr.filter(v => typeof v === 'number' && Number.isFinite(v));
-  return f.length ? f.reduce((a, b) => a + b, 0) / f.length : null;
-}
-
-function clamp(v, min, max) { return Math.min(max, Math.max(min, v)); }
 
 function formatHuman(tz, date) {
   return new Intl.DateTimeFormat('en-US', {
@@ -133,9 +113,7 @@ async function getCandles(symbol, granularity, count) {
 }
 
 async function fetchFmpNewsAndCalendar() {
-  if (!FMP_API_KEY) {
-    return { enabled: false, calendar: [], news: [] };
-  }
+  if (!FMP_API_KEY) return { enabled: false, calendar: [], news: [] };
   const now = new Date();
   const from = formatDateKey('America/New_York', new Date(now.getTime() - 24 * 3600 * 1000));
   const to = formatDateKey('America/New_York', new Date(now.getTime() + 24 * 3600 * 1000));
@@ -176,9 +154,8 @@ async function fetchYahooSeries(symbol) {
 }
 
 function inWeekend(date) {
-  const day = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short' }).format(date).replace(/[^A-Za-z]/g, '').slice(0,3)
-    .replace('Mon', '1').replace('Tue','2').replace('Wed','3').replace('Thu','4').replace('Fri','5').replace('Sat','6').replace('Sun','7'));
-  return day === 6 || day === 7;
+  const wd = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short' }).format(date);
+  return wd === 'Sat' || wd === 'Sun';
 }
 
 function minutesET(date) {
@@ -202,32 +179,38 @@ function nextWindowCountdown(now, windows) {
 
 function sessionEngine(now) {
   const windows = [
-    { key: 'ASIA', label: 'Asia', start: 19 * 60, end: 24 * 60, active: 'ACTIVE', mode: 'LIVE' },
-    { key: 'LONDON_OPEN', label: 'London Open', start: 2 * 60, end: 5 * 60, active: 'ACTIVE', mode: 'LIVE' },
-    { key: 'NY_AM', label: 'NY AM', start: 8 * 60 + 30, end: 11 * 60, active: 'ACTIVE', mode: 'LIVE' },
-    { key: 'LONDON_CLOSE', label: 'London Close', start: 10 * 60, end: 12 * 60, active: 'ACTIVE', mode: 'LIVE' },
-    { key: 'NY_PM', label: 'NY PM', start: 13 * 60 + 30, end: 15 * 60, active: 'ACTIVE', mode: 'PREP' }
+    { key: 'ASIA', label: 'Asia', start: 19 * 60, end: 24 * 60, active: 'ACTIVE', mode: 'LIVE', personality: 'Range building / quiet prep' },
+    { key: 'LONDON_OPEN', label: 'London Open', start: 2 * 60, end: 5 * 60, active: 'ACTIVE', mode: 'LIVE', personality: 'Sweep potential / transition' },
+    { key: 'NY_AM', label: 'NY AM', start: 8 * 60 + 30, end: 11 * 60, active: 'ACTIVE', mode: 'LIVE', personality: 'Execution window / decisive repricing' },
+    { key: 'LONDON_CLOSE', label: 'London Close', start: 10 * 60, end: 12 * 60, active: 'ACTIVE', mode: 'LIVE', personality: 'Distribution / closing volatility' },
+    { key: 'NY_PM', label: 'NY PM', start: 13 * 60 + 30, end: 15 * 60, active: 'ACTIVE', mode: 'PREP', personality: 'Selective continuation only' }
   ];
   const m = minutesET(now);
   const weekend = inWeekend(now);
   if (weekend) {
     const next = nextWindowCountdown(now, windows);
     return {
+      key: 'WEEKEND',
       current: 'Weekend / market closed',
       next: next.name,
       countdownMinutes: next.minutes,
       mode: 'WEEKEND',
-      state: 'SLEEPING'
+      state: 'SLEEPING',
+      personality: 'No active execution context',
+      windows
     };
   }
   if (m >= 15 * 60 && m < 16 * 60) {
     const next = nextWindowCountdown(now, windows);
     return {
+      key: 'ROLLOVER',
       current: 'Rollover / thin liquidity',
       next: next.name,
       countdownMinutes: next.minutes,
       mode: 'THIN',
-      state: 'THIN'
+      state: 'THIN',
+      personality: 'Avoid aggressive execution',
+      windows
     };
   }
   let current = null;
@@ -238,20 +221,26 @@ function sessionEngine(now) {
   if (!current) {
     const next = nextWindowCountdown(now, windows);
     return {
+      key: 'PREP',
       current: 'No active kill zone',
       next: next.name,
       countdownMinutes: next.minutes,
       mode: 'PREP',
-      state: 'PREP'
+      state: 'PREP',
+      personality: 'Prep only — wait for next valid window',
+      windows
     };
   }
   const untilEnd = current.end >= m ? current.end - m : (24 * 60 - m + current.end);
   return {
+    key: current.key,
     current: current.label,
     next: untilEnd <= 0 ? nextWindowCountdown(now, windows).name : `${current.label} closes in ${untilEnd}m`,
     countdownMinutes: untilEnd,
     mode: current.mode,
-    state: current.active
+    state: current.active,
+    personality: current.personality,
+    windows
   };
 }
 
@@ -274,7 +263,7 @@ function suggestedRefreshMs(sessionMode, freshness, newsCountdownMin) {
   return 22000;
 }
 
-function computeDrawOnLiquidity({ currentPrice, pdh, pdl, pwh, pwl, premiumDiscount, pdlSweep, pdhSweep }) {
+function computeDrawOnLiquidity({ pdh, pdl, pwh, pwl, premiumDiscount, pdlSweep, pdhSweep }) {
   if (pdlSweep && !pdhSweep) return `Upside draw: ${fmt(pdh) || 'PDH'} then ${fmt(pwh) || 'PWH'}`;
   if (pdhSweep && !pdlSweep) return `Downside draw: ${fmt(pdl) || 'PDL'} then ${fmt(pwl) || 'PWL'}`;
   if (premiumDiscount === 'Discount') return `Reversion target: ${fmt(pdh) || 'PDH'}`;
@@ -282,32 +271,10 @@ function computeDrawOnLiquidity({ currentPrice, pdh, pdl, pwh, pwl, premiumDisco
   return 'Neutral / waiting for sweep';
 }
 
-function diffPct(a, b) {
-  if (!a || !b) return null;
-  return ((a - b) / b) * 100;
-}
-
-function gradeFromScore(score) {
-  if (score >= 86) return 'A';
-  if (score >= 72) return 'B';
-  if (score >= 58) return 'C';
-  if (score >= 42) return 'D';
-  return 'F';
-}
-
-function confidenceFromIntegrity(score, integrity) {
-  if (integrity === 'UNRELIABLE') return 'UNRELIABLE';
-  if (score >= 82) return 'MEDIUM-HIGH';
-  if (score >= 65) return 'MEDIUM';
-  return 'LOW';
-}
-
-function sessionFitLabel(sessionMode) {
-  if (sessionMode === 'LIVE') return 'Good';
-  if (sessionMode === 'PREP') return 'Watchlist';
-  if (sessionMode === 'THIN') return 'Poor';
-  return 'Blocked';
-}
+function diffPct(a, b) { return a && b ? ((a - b) / b) * 100 : null; }
+function gradeFromScore(score) { if (score >= 86) return 'A'; if (score >= 72) return 'B'; if (score >= 58) return 'C'; if (score >= 42) return 'D'; return 'F'; }
+function labelFromPct(v) { if (v >= 82) return 'HIGH'; if (v >= 68) return 'MEDIUM-HIGH'; if (v >= 52) return 'MEDIUM'; if (v >= 36) return 'LOW'; return 'UNRELIABLE'; }
+function confidenceFromIntegrity(score, integrity) { if (integrity === 'UNRELIABLE') return 'UNRELIABLE'; if (score >= 82) return 'MEDIUM-HIGH'; if (score >= 65) return 'MEDIUM'; return 'LOW'; }
 
 function buildReplayFrames(candles, pdh, pdl, eq) {
   return candles.slice(-32).map((c) => {
@@ -315,14 +282,7 @@ function buildReplayFrames(candles, pdh, pdl, eq) {
     if (pdl != null && c.low < pdl && c.close > (eq ?? pdl)) bias = 'BULLISH';
     else if (pdh != null && c.high > pdh && c.close < (eq ?? pdh)) bias = 'BEARISH';
     else if (eq != null) bias = c.close > eq ? 'BULLISH LEAN' : 'BEARISH LEAN';
-    return {
-      time: c.time,
-      close: round(c.close),
-      high: round(c.high),
-      low: round(c.low),
-      bias,
-      note: `${bias} at ${round(c.close)}`
-    };
+    return { time: c.time, close: round(c.close), high: round(c.high), low: round(c.low), bias, note: `${bias} at ${round(c.close)}` };
   });
 }
 
@@ -346,28 +306,22 @@ function topAndTail(candles) {
 }
 
 function detectNewsRisk(calendar, now) {
-  const result = {
-    verdict: 'CLEAR',
-    red: [],
-    medium: [],
-    nextEvent: null,
-    countdownMinutes: null
-  };
-  const today = formatDateKey('America/New_York', now);
+  const result = { verdict: 'CLEAR', red: [], medium: [], nextEvent: null, countdownMinutes: null };
   const events = (calendar || []).filter(ev => {
     const country = String(ev.country || ev.countryCode || '').toUpperCase();
     return country.includes('US') || country === 'USD';
   }).map(ev => {
-    const dt = ev.date || ev.datetime || ev.time || null;
     const impact = String(ev.impact || ev.importance || ev.effect || '').toLowerCase();
     const title = ev.event || ev.name || ev.title || 'Event';
+    const dtRaw = ev.date || ev.datetime || ev.time || null;
     let eventDate = null;
-    if (dt) {
-      const parsed = new Date(dt);
+    if (dtRaw) {
+      const parsed = new Date(dtRaw);
       if (!Number.isNaN(parsed.getTime())) eventDate = parsed;
     }
     return { title, impact, eventDate };
   });
+
   for (const ev of events) {
     const label = `${ev.title}${ev.eventDate ? ` — ${formatHuman('America/New_York', ev.eventDate)}` : ''}`;
     if (ev.impact.includes('high') || ev.impact.includes('3')) result.red.push(label);
@@ -380,13 +334,263 @@ function detectNewsRisk(calendar, now) {
       }
     }
   }
+
   if (result.countdownMinutes != null) {
     if (Math.abs(result.countdownMinutes) <= 30) result.verdict = 'HIGH RISK';
     else if (Math.abs(result.countdownMinutes) <= 60) result.verdict = 'CAUTION';
-  } else if (result.red.length) {
-    result.verdict = 'CAUTION';
-  }
+  } else if (result.red.length) result.verdict = 'CAUTION';
   return result;
+}
+
+function buildConfidenceSplit({ freshness, integrity, sessionMode, newsVerdict, totalScore, pdlSweep, pdhSweep, displacementScore }) {
+  const dataScore = integrity === 'HIGH' ? (freshness === 'Live' ? 88 : 72) : integrity === 'LOW' ? 46 : 24;
+  const structureScore = (pdlSweep || pdhSweep ? 72 : 44) + displacementScore;
+  const sessionScore = sessionMode === 'LIVE' ? 82 : sessionMode === 'PREP' ? 52 : sessionMode === 'THIN' ? 30 : 12;
+  const newsScore = newsVerdict === 'CLEAR' ? 84 : newsVerdict === 'CAUTION' ? 54 : 16;
+  const executionScore = clamp(Math.round((totalScore + dataScore + sessionScore) / 3), 18, 94);
+  return {
+    data: { score: clamp(dataScore, 0, 100), label: labelFromPct(clamp(dataScore, 0, 100)) },
+    structure: { score: clamp(structureScore, 0, 100), label: labelFromPct(clamp(structureScore, 0, 100)) },
+    session: { score: clamp(sessionScore, 0, 100), label: labelFromPct(clamp(sessionScore, 0, 100)) },
+    news: { score: clamp(newsScore, 0, 100), label: labelFromPct(clamp(newsScore, 0, 100)) },
+    execution: { score: clamp(executionScore, 0, 100), label: labelFromPct(clamp(executionScore, 0, 100)) }
+  };
+}
+
+function buildContradictionEngine(ctx) {
+  const reasons = [];
+  const supports = [];
+  const blockers = [];
+  if (ctx.newsVerdict === 'HIGH RISK') blockers.push('Major USD event is too close; execution quality is capped.');
+  if (ctx.integrity !== 'HIGH') blockers.push(`Data integrity is ${ctx.integrity}; precision claims must be reduced.`);
+  if (ctx.sessionMode === 'THIN' || ctx.sessionMode === 'WEEKEND') blockers.push('Session context is degraded or closed.');
+
+  if (ctx.pdlSweep) supports.push('Prior-day sell-side liquidity has been taken.');
+  if (ctx.pdhSweep) supports.push('Prior-day buy-side liquidity has been taken.');
+  if (ctx.premiumDiscount === 'Discount') supports.push('Price is trading in discount relative to the selected dealing range.');
+  if (ctx.premiumDiscount === 'Premium') supports.push('Price is trading in premium relative to the selected dealing range.');
+
+  if (ctx.structuralBias.includes('BULL') && ctx.premiumDiscount === 'Premium') reasons.push('Bullish lean exists, but price is not in discount.');
+  if (ctx.structuralBias.includes('BEAR') && ctx.premiumDiscount === 'Discount') reasons.push('Bearish lean exists, but price is not in premium.');
+  if (!(ctx.pdlSweep || ctx.pdhSweep)) reasons.push('No prior-day sweep is confirmed yet.');
+  if (ctx.displacement === 'Weak') reasons.push('Displacement proxy is weak; follow-through is not persuasive.');
+  if (ctx.sessionMode === 'PREP') reasons.push('Session is not yet inside the strongest execution window.');
+  if (ctx.newsVerdict === 'CAUTION') reasons.push('Macro/news timing limits confidence.');
+
+  let status = 'ALIGNED';
+  if (blockers.length) status = 'BLOCKED';
+  else if (reasons.length >= 2) status = 'CONFLICTED';
+  else if (reasons.length === 1) status = 'MIXED';
+
+  const summary = status === 'ALIGNED'
+    ? 'Most major components point in the same direction.'
+    : status === 'MIXED'
+      ? 'The idea has one major friction that should be respected.'
+      : status === 'CONFLICTED'
+        ? 'Multiple components disagree, so conviction must stay reduced.'
+        : 'The engine is intentionally preventing aggressive interpretation.';
+
+  return { status, summary, supports, frictions: reasons, blockers };
+}
+
+function buildStateMachine(ctx) {
+  const states = [];
+  if (ctx.pdlSweep) states.push({ label: 'PDL swept', tone: 'bull' });
+  if (ctx.pdhSweep) states.push({ label: 'PDH swept', tone: 'bear' });
+  if (ctx.pwlSweep) states.push({ label: 'Weekly sell-side taken', tone: 'bull' });
+  if (ctx.pwhSweep) states.push({ label: 'Weekly buy-side taken', tone: 'bear' });
+  if (ctx.currentPrice != null && ctx.eq != null) states.push({ label: ctx.currentPrice > ctx.eq ? 'Trading above EQ' : ctx.currentPrice < ctx.eq ? 'Trading below EQ' : 'At EQ', tone: 'neutral' });
+  if (ctx.currentPrice != null && ctx.dailyOpen != null) states.push({ label: ctx.currentPrice > ctx.dailyOpen ? 'Above daily open' : ctx.currentPrice < ctx.dailyOpen ? 'Below daily open' : 'At daily open', tone: 'neutral' });
+
+  let currentState = 'Inside prior-day range / waiting';
+  let nextState = 'Wait for a clean sweep or reclaim.';
+  let phase = 'PRE-EXPANSION';
+  if (ctx.pdlSweep && ctx.currentPrice != null && ctx.eq != null && ctx.currentPrice > ctx.eq) {
+    currentState = 'Recovering from prior-day sell-side raid';
+    nextState = 'Hold discount and continue toward PDH.';
+    phase = 'REPRICING';
+  } else if (ctx.pdhSweep && ctx.currentPrice != null && ctx.eq != null && ctx.currentPrice < ctx.eq) {
+    currentState = 'Rejecting after prior-day buy-side raid';
+    nextState = 'Sustain premium rejection toward PDL.';
+    phase = 'REPRICING';
+  } else if (ctx.pdlSweep) {
+    currentState = 'Sell-side taken, reclaim still pending';
+    nextState = 'Need acceptance back above EQ/open.';
+    phase = 'VALIDATION';
+  } else if (ctx.pdhSweep) {
+    currentState = 'Buy-side taken, rejection still pending';
+    nextState = 'Need acceptance back below EQ/open.';
+    phase = 'VALIDATION';
+  }
+
+  return { currentState, nextState, phase, states };
+}
+
+function buildScenarioTree(ctx) {
+  const primaryBias = ctx.structuralBias.includes('BULL') ? 'LONG' : ctx.structuralBias.includes('BEAR') ? 'SHORT' : 'NEUTRAL';
+  const primary = primaryBias === 'LONG'
+    ? 'Continuation higher only if discount holds and price keeps accepting above EQ / daily open.'
+    : primaryBias === 'SHORT'
+      ? 'Continuation lower only if premium rejection holds and price keeps accepting below EQ / daily open.'
+      : 'No primary directional scenario has earned full control yet.';
+  const alternative = primaryBias === 'LONG'
+    ? 'Alternative bearish path appears if the recovery fails and price slips back inside the old range.'
+    : primaryBias === 'SHORT'
+      ? 'Alternative bullish path appears if the rejection fails and price reclaims the prior range.'
+      : 'Alternative path is whichever side first sweeps and then reclaims a key threshold.';
+  const invalidation = primaryBias === 'LONG'
+    ? 'Invalid if discount fails and price loses reclaimed thresholds.'
+    : primaryBias === 'SHORT'
+      ? 'Invalid if premium rejection fails and price reclaims rejected thresholds.'
+      : 'Invalidation is replaced by structural confirmation; no single-sided idea exists yet.';
+  const waits = [];
+  if (!(ctx.pdlSweep || ctx.pdhSweep)) waits.push('a prior-day liquidity sweep');
+  if (ctx.sessionMode !== 'LIVE') waits.push('an active execution session');
+  if (ctx.newsVerdict !== 'CLEAR') waits.push('cleaner news timing');
+  if (ctx.displacement === 'Weak') waits.push('stronger displacement / follow-through');
+  return { primary, alternative, invalidation, waits, branchCount: primaryBias === 'NEUTRAL' ? 3 : 2 };
+}
+
+function buildSetupGate(ctx) {
+  const codes = [];
+  if (!(ctx.pdlSweep || ctx.pdhSweep)) codes.push({ code: 'R1', text: 'No prior-day sweep is confirmed.' });
+  if (ctx.newsVerdict === 'HIGH RISK') codes.push({ code: 'R2', text: 'Major news is too close.' });
+  if (ctx.integrity !== 'HIGH') codes.push({ code: 'R3', text: `Data integrity is ${ctx.integrity}.` });
+  if (ctx.sessionMode !== 'LIVE') codes.push({ code: 'R4', text: 'Session is not in a strong live execution window.' });
+  if (ctx.contradiction.status === 'CONFLICTED' || ctx.contradiction.status === 'BLOCKED') codes.push({ code: 'R5', text: 'Contradictions are unresolved.' });
+  if (ctx.displacement === 'Weak') codes.push({ code: 'R6', text: 'Displacement proxy is weak.' });
+
+  let status = 'ELIGIBLE';
+  if (ctx.sessionMode === 'THIN' || ctx.sessionMode === 'WEEKEND' || ctx.newsVerdict === 'HIGH RISK') status = 'BLOCKED';
+  else if (ctx.integrity === 'UNRELIABLE') status = 'NARRATIVE ONLY';
+  else if (codes.length >= 3) status = 'WATCHLIST ONLY';
+  else if (codes.length >= 1) status = 'WATCHLIST ONLY';
+
+  const reason = status === 'ELIGIBLE'
+    ? 'Core gates pass. Execution still requires chart-side verification.'
+    : status === 'WATCHLIST ONLY'
+      ? 'Interesting, but at least one key requirement remains incomplete.'
+      : status === 'NARRATIVE ONLY'
+        ? 'Useful for context, not for precise execution planning.'
+        : 'The system is explicitly blocking aggressive setup language.';
+
+  return { status, reason, codes, eligible: status === 'ELIGIBLE' };
+}
+
+function buildMarketDNA(ctx) {
+  const range = ctx.dailyHigh != null && ctx.dailyLow != null ? ctx.dailyHigh - ctx.dailyLow : null;
+  const avgRange = ctx.avgRange || null;
+  const volatility = range != null && avgRange ? (range > avgRange * 2.4 ? 'Expanded' : range > avgRange * 1.5 ? 'Active' : 'Contained') : 'Unclear';
+  const regime = ctx.pdlSweep || ctx.pdhSweep ? 'Sweep / repricing day' : ctx.sessionMode === 'PREP' ? 'Waiting / prep day' : 'Inside-range day';
+  const cleanliness = ctx.contradiction.status === 'ALIGNED' ? 'High' : ctx.contradiction.status === 'MIXED' ? 'Medium' : 'Low';
+  const opportunity = ctx.setupGate.status === 'ELIGIBLE' ? 'Open' : ctx.setupGate.status === 'WATCHLIST ONLY' ? 'Developing' : 'Closed';
+  return { regime, volatility, cleanliness, opportunity, narrative: `${regime}; volatility ${volatility.toLowerCase()}, setup cleanliness ${cleanliness.toLowerCase()}.` };
+}
+
+function buildSourceTrustLayer(ctx) {
+  return {
+    marketFeedFreshness: ctx.statusLabel,
+    calendarFreshness: ctx.newsEnabled ? 'Configured' : 'Not configured',
+    newsFreshness: ctx.newsEnabled ? 'Configured' : 'Not configured',
+    consensusQuality: ctx.contradiction.status === 'ALIGNED' ? 'Strong' : ctx.contradiction.status === 'MIXED' ? 'Partial' : 'Weak',
+    excludedSourcesCount: 0,
+    summary: ctx.newsEnabled ? 'Primary market feed + calendar/news sources are active.' : 'Primary market feed is active, but macro/news depth remains capped until FMP is configured.'
+  };
+}
+
+function buildWhyBias(ctx) {
+  const bullish = [];
+  const bearish = [];
+  const neutral = [];
+  if (ctx.pdlSweep) bullish.push('Prior-day sell-side sweep is confirmed.');
+  if (ctx.currentPrice != null && ctx.eq != null && ctx.currentPrice > ctx.eq) bullish.push('Price is trading above equilibrium.');
+  if (ctx.currentPrice != null && ctx.dailyOpen != null && ctx.currentPrice > ctx.dailyOpen) bullish.push('Price is holding above daily open.');
+  if (ctx.pdhSweep) bearish.push('Prior-day buy-side sweep is confirmed.');
+  if (ctx.currentPrice != null && ctx.eq != null && ctx.currentPrice < ctx.eq) bearish.push('Price is trading below equilibrium.');
+  if (ctx.currentPrice != null && ctx.dailyOpen != null && ctx.currentPrice < ctx.dailyOpen) bearish.push('Price is holding below daily open.');
+  if (!(ctx.pdlSweep || ctx.pdhSweep)) neutral.push('No prior-day sweep is confirmed yet.');
+  if (ctx.newsVerdict !== 'CLEAR') neutral.push(`News verdict is ${ctx.newsVerdict}.`);
+  if (ctx.sessionMode !== 'LIVE') neutral.push(`Session mode is ${ctx.sessionMode}.`);
+  return {
+    summary: ctx.structuralBias === 'NEUTRAL' ? 'Bias is intentionally reduced because structural evidence is incomplete or mixed.' : `Bias leans ${ctx.structuralBias.toLowerCase()} but remains gated by session/news/integrity.` ,
+    bullish, bearish, neutral,
+    invalidation: ctx.scenarioTree?.invalidation || 'See scenario tree.'
+  };
+}
+
+function buildNarrativeFlow(ctx) {
+  let happened = 'Market remains inside broad reference ranges with no decisive sweep yet.';
+  if (ctx.pdlSweep && !ctx.pdhSweep) happened = 'Price raided prior-day sell-side liquidity and is attempting to reprice higher.';
+  else if (ctx.pdhSweep && !ctx.pdlSweep) happened = 'Price raided prior-day buy-side liquidity and is attempting to reprice lower.';
+  else if (ctx.pdlSweep && ctx.pdhSweep) happened = 'Both sides of prior-day liquidity have been touched, reducing structural cleanliness.';
+
+  const stateNow = ctx.stateMachine.currentState;
+  let traderAction = 'Stay patient and protect discipline until a cleaner state appears.';
+  if (ctx.setupGate.status === 'ELIGIBLE') traderAction = 'Watch the active window closely and verify the setup on your execution chart before doing anything.';
+  else if (ctx.setupGate.status === 'WATCHLIST ONLY') traderAction = 'Keep this on the watchlist; wait for the missing gate(s) to clear.';
+  else if (ctx.setupGate.status === 'BLOCKED') traderAction = 'Do nothing aggressively; let the block condition pass first.';
+  return { happened, stateNow, traderAction };
+}
+
+function buildDailyBrief(ctx) {
+  const headline = ctx.setupGate.status === 'ELIGIBLE'
+    ? `${ctx.structuralBias === 'NEUTRAL' ? 'Balanced market' : ctx.structuralBias} with live-session eligibility.`
+    : ctx.setupGate.status === 'WATCHLIST ONLY'
+      ? `${ctx.structuralBias === 'NEUTRAL' ? 'Mixed market' : ctx.structuralBias} — watchlist quality only.`
+      : `${ctx.structuralBias === 'NEUTRAL' ? 'Mixed market' : ctx.structuralBias} — stand down for now.`;
+  const bullets = [
+    `Current state: ${ctx.stateMachine.currentState}`,
+    `Session: ${ctx.session.current} / ${ctx.session.mode}`,
+    `News: ${ctx.newsVerdict}`,
+    `Next watch item: ${ctx.scenarioTree.waits[0] || 'Maintain current conditions'}`
+  ];
+  return { headline, bullets };
+}
+
+function buildSmartFocus(ctx) {
+  const targets = [];
+  let targetId = 'setupGate';
+  let title = 'Start with setup eligibility.';
+  let reason = 'This is the fastest way to know whether the system even allows a setup today.';
+  if (ctx.newsVerdict === 'HIGH RISK') {
+    targetId = 'newsIntelligence';
+    title = 'Macro risk is the priority right now.';
+    reason = 'High-risk news timing outranks structural curiosity.';
+    targets.push('News timing', 'Actionability block', 'Post-release digestion');
+  } else if (ctx.contradiction.status === 'CONFLICTED' || ctx.contradiction.status === 'BLOCKED') {
+    targetId = 'contradictionEngine';
+    title = 'Resolve contradictions before reading bias aggressively.';
+    reason = 'Multiple components disagree, so the engine wants you to inspect the conflict first.';
+    targets.push('Bias conflict', 'Premium/discount mismatch', 'Session/news friction');
+  } else if (!(ctx.pdlSweep || ctx.pdhSweep)) {
+    targetId = 'whyNoSetup';
+    title = 'No sweep yet — patience is the edge.';
+    reason = 'Without a confirmed prior-day sweep, the model intentionally degrades setup language.';
+    targets.push('Wait for sweep', 'Protect discipline', 'Review current state');
+  } else if (ctx.setupGate.status === 'ELIGIBLE') {
+    targetId = 'scenarioTree';
+    title = 'A scenario path exists — map both sides before reacting.';
+    reason = 'Eligibility is open, so the next task is understanding the primary and alternative paths.';
+    targets.push('Primary path', 'Alternative path', 'Invalidation');
+  }
+  if (!targets.length) targets.push('Setup gate', 'Current state', 'Daily brief');
+  const note = ctx.setupGate.status === 'ELIGIBLE' ? 'Still verify on the execution chart; the website is not your broker feed.' : 'A strong focus card should reduce over-trading and scrolling.';
+  return { targetId, title, reason, targets, note, priority: targetId };
+}
+
+function buildWhyNoSetup(setupGate) {
+  if (setupGate.status === 'ELIGIBLE') {
+    return {
+      title: 'Why no setup? — not applicable',
+      reason: 'The gate is open, but execution still requires chart-side confirmation.',
+      items: ['A scenario path exists.', 'Session/news/integrity gates are not blocking.', 'Use discipline before acting.']
+    };
+  }
+  return {
+    title: 'Why no valid setup right now?',
+    reason: setupGate.reason,
+    items: setupGate.codes.map(x => `${x.code}: ${x.text}`)
+  };
 }
 
 function buildDashboard(payload) {
@@ -432,6 +636,7 @@ function buildDashboard(payload) {
   const pwh = prevWeek?.high ?? null;
   const pwl = prevWeek?.low ?? null;
   const eq = pdh != null && pdl != null ? (pdh + pdl) / 2 : (pwh != null && pwl != null ? (pwh + pwl) / 2 : null);
+  const rangeBasis = pdh != null && pdl != null ? 'Previous day range' : pwh != null && pwl != null ? 'Previous week range' : 'Estimated / unstable range basis';
 
   const pdlSweep = dailyLow != null && pdl != null ? dailyLow < pdl : false;
   const pdhSweep = dailyHigh != null && pdh != null ? dailyHigh > pdh : false;
@@ -449,6 +654,7 @@ function buildDashboard(payload) {
   const latestIntra = last(intra);
   const move = latestIntra ? Math.abs(latestIntra.close - latestIntra.open) : null;
   const displacement = avgRange && move ? (move > avgRange * 0.8 ? 'Strong' : move > avgRange * 0.45 ? 'Moderate' : 'Weak') : 'Unknown';
+  const displacementScore = displacement === 'Strong' ? 20 : displacement === 'Moderate' ? 10 : displacement === 'Weak' ? -6 : 0;
 
   let structuralBias = 'NEUTRAL';
   if (pdlSweep && !pdhSweep && currentPrice != null && eq != null && currentPrice > eq) structuralBias = 'BULLISH';
@@ -456,9 +662,6 @@ function buildDashboard(payload) {
   else if (currentPrice != null && eq != null) structuralBias = currentPrice > eq ? 'BULLISH LEAN' : 'BEARISH LEAN';
 
   const newsRisk = detectNewsRisk(newsPack.calendar, now);
-  const drawOnLiquidity = computeDrawOnLiquidity({ currentPrice, pdh, pdl, pwh, pwl, premiumDiscount, pdlSweep, pdhSweep });
-  const sessionBias = session.mode === 'LIVE' ? structuralBias : `${structuralBias} / PREP`;
-
   const completeness = [currentPrice, pdh, pdl, dailyHigh, dailyLow, pwh, pwl].filter(v => v != null).length;
   let integrity = 'HIGH';
   if (currentPrice == null || pdh == null || pdl == null) integrity = 'LOW';
@@ -479,6 +682,25 @@ function buildDashboard(payload) {
   else if ((pdlSweep || pdhSweep) && newsRisk.verdict !== 'HIGH RISK' && integrity === 'HIGH' && session.mode === 'LIVE') actionability = 'ACTIONABLE';
   else if (session.mode === 'PREP') actionability = 'PREP';
 
+  const drawOnLiquidity = computeDrawOnLiquidity({ pdh, pdl, pwh, pwl, premiumDiscount, pdlSweep, pdhSweep });
+  const sessionBias = session.mode === 'LIVE' ? structuralBias : `${structuralBias} / PREP`;
+  const statusLabel = freshness === 'Live' ? 'Live' : freshness === 'Delayed' ? 'Delayed' : 'Sleeping';
+  const suggestedMs = suggestedRefreshMs(session.mode, freshness, newsRisk.countdownMinutes);
+  const quoteAgeSec = quoteTime ? Math.round((now.getTime() - new Date(quoteTime).getTime()) / 1000) : null;
+
+  const contradiction = buildContradictionEngine({ structuralBias, premiumDiscount, pdlSweep, pdhSweep, newsVerdict: newsRisk.verdict, sessionMode: session.mode, integrity, displacement, currentPrice, dailyOpen, actionability });
+  const stateMachine = buildStateMachine({ pdlSweep, pdhSweep, pwlSweep, pwhSweep, currentPrice, eq, dailyOpen });
+  const confidenceSplit = buildConfidenceSplit({ freshness, integrity, sessionMode: session.mode, newsVerdict: newsRisk.verdict, totalScore, pdlSweep, pdhSweep, displacementScore });
+  const scenarioTree = buildScenarioTree({ structuralBias, pdlSweep, pdhSweep, sessionMode: session.mode, newsVerdict: newsRisk.verdict, displacement });
+  const setupGate = buildSetupGate({ pdlSweep, pdhSweep, newsVerdict: newsRisk.verdict, integrity, sessionMode: session.mode, contradiction, displacement });
+  const marketDNA = buildMarketDNA({ pdlSweep, pdhSweep, sessionMode: session.mode, contradiction, setupGate, dailyHigh, dailyLow, avgRange });
+  const trustLayer = buildSourceTrustLayer({ statusLabel, newsEnabled: newsPack.enabled, contradiction });
+  const whyBias = buildWhyBias({ pdlSweep, pdhSweep, currentPrice, eq, dailyOpen, newsVerdict: newsRisk.verdict, sessionMode: session.mode, structuralBias, scenarioTree });
+  const whyNoSetup = buildWhyNoSetup(setupGate);
+  const narrativeFlow = buildNarrativeFlow({ pdlSweep, pdhSweep, stateMachine, setupGate });
+  const dailyBrief = buildDailyBrief({ structuralBias, setupGate, stateMachine, session, newsVerdict: newsRisk.verdict, scenarioTree });
+  const smartFocus = buildSmartFocus({ newsVerdict: newsRisk.verdict, contradiction, pdlSweep, pdhSweep, setupGate, structuralBias, sessionMode: session.mode, scenarioTree });
+
   const topTail = topAndTail(chart);
   const replayFrames = buildReplayFrames(replaySeries, pdh, pdl, eq);
   const yesterdayFrame = replayFrames.length ? replayFrames[0] : null;
@@ -493,22 +715,10 @@ function buildDashboard(payload) {
   }));
 
   const correlation = {
-    goldVsDxy: macroSeries.dxy ? {
-      latest: round(macroSeries.dxy.latest, 3),
-      changePct: round(macroSeries.dxy.changePct, 2),
-      relation: correlationDirection(xauSeries, macroSeries.dxy.closes.slice(-24))
-    } : { latest: null, changePct: null, relation: 'Unavailable' },
-    goldVsYields: macroSeries.tnx ? {
-      latest: round(macroSeries.tnx.latest, 3),
-      changePct: round(macroSeries.tnx.changePct, 2),
-      relation: correlationDirection(xauSeries, macroSeries.tnx.closes.slice(-24))
-    } : { latest: null, changePct: null, relation: 'Unavailable' },
+    goldVsDxy: macroSeries.dxy ? { latest: round(macroSeries.dxy.latest, 3), changePct: round(macroSeries.dxy.changePct, 2), relation: correlationDirection(xauSeries, macroSeries.dxy.closes.slice(-24)) } : { latest: null, changePct: null, relation: 'Unavailable' },
+    goldVsYields: macroSeries.tnx ? { latest: round(macroSeries.tnx.latest, 3), changePct: round(macroSeries.tnx.changePct, 2), relation: correlationDirection(xauSeries, macroSeries.tnx.closes.slice(-24)) } : { latest: null, changePct: null, relation: 'Unavailable' },
     proxies: compareSummary
   };
-
-  const statusLabel = freshness === 'Live' ? 'Live' : freshness === 'Delayed' ? 'Delayed' : 'Sleeping';
-  const suggestedMs = suggestedRefreshMs(session.mode, freshness, newsRisk.countdownMinutes);
-  const quoteAgeSec = quoteTime ? Math.round((now.getTime() - new Date(quoteTime).getTime()) / 1000) : null;
 
   const journalSeed = {
     symbol,
@@ -534,42 +744,23 @@ function buildDashboard(payload) {
       actionability,
       grade,
       confidence,
-      mode: session.mode
+      mode: session.mode,
+      gateStatus: setupGate.status
     },
     chart: {
       timeframe: tf,
       candles: chart.map(c => ({ t: c.time, o: round(c.open), h: round(c.high), l: round(c.low), c: round(c.close) })),
-      markers: {
-        highest: round(topTail.highest),
-        lowest: round(topTail.lowest),
-        current: round(currentPrice),
-        pdh: round(pdh),
-        pdl: round(pdl)
-      }
+      markers: { highest: round(topTail.highest), lowest: round(topTail.lowest), current: round(currentPrice), pdh: round(pdh), pdl: round(pdl), eq: round(eq), dailyOpen: round(dailyOpen) }
     },
     panels: {
-      liquiditySweep: {
-        pdlSweep: pdlSweep ? 'Confirmed' : 'Not confirmed',
-        pdhSweep: pdhSweep ? 'Confirmed' : 'Not confirmed',
-        pwlSweep: pwlSweep ? 'Confirmed' : 'Not confirmed',
-        pwhSweep: pwhSweep ? 'Confirmed' : 'Not confirmed'
-      },
-      pdStatus: {
-        pdh: round(pdh),
-        pdl: round(pdl),
-        pwh: round(pwh),
-        pwl: round(pwl),
-        dailyOpen: round(dailyOpen),
-        eq: round(eq)
-      },
-      premiumDiscount: {
-        state: premiumDiscount,
-        positionVsOpen: currentPrice != null && dailyOpen != null ? (currentPrice > dailyOpen ? 'Above daily open' : currentPrice < dailyOpen ? 'Below daily open' : 'At daily open') : 'Unavailable'
-      },
-      drawOnLiquidity: drawOnLiquidity,
-      sessionBias: sessionBias,
-      actionability: actionability,
-      displacement: displacement
+      liquiditySweep: { pdlSweep: pdlSweep ? 'Confirmed' : 'Not confirmed', pdhSweep: pdhSweep ? 'Confirmed' : 'Not confirmed', pwlSweep: pwlSweep ? 'Confirmed' : 'Not confirmed', pwhSweep: pwhSweep ? 'Confirmed' : 'Not confirmed' },
+      pdStatus: { pdh: round(pdh), pdl: round(pdl), pwh: round(pwh), pwl: round(pwl), dailyOpen: round(dailyOpen), eq: round(eq) },
+      premiumDiscount: { state: premiumDiscount, positionVsOpen: currentPrice != null && dailyOpen != null ? (currentPrice > dailyOpen ? 'Above daily open' : currentPrice < dailyOpen ? 'Below daily open' : 'At daily open') : 'Unavailable' },
+      drawOnLiquidity,
+      sessionBias,
+      actionability,
+      displacement,
+      rangeBasis
     },
     sessions: {
       current: session.current,
@@ -577,7 +768,8 @@ function buildDashboard(payload) {
       countdownMinutes: session.countdownMinutes,
       state: session.state,
       mode: session.mode,
-      windows: ['Asia', 'London Open', 'NY AM', 'London Close', 'NY PM']
+      personality: session.personality,
+      windows: session.windows.map(w => ({ key: w.key, label: w.label, mode: w.mode, personality: w.personality }))
     },
     news: {
       enabled: newsPack.enabled,
@@ -586,12 +778,7 @@ function buildDashboard(payload) {
       countdownMinutes: newsRisk.countdownMinutes,
       redFolder: newsRisk.red.slice(0, 5),
       mediumImpact: newsRisk.medium.slice(0, 6),
-      headlines: (newsPack.news || []).slice(0, 5).map(n => ({
-        title: n.title || n.headline || 'Headline',
-        site: n.site || n.source || 'Source',
-        url: n.url || '',
-        publishedDate: n.publishedDate || n.date || ''
-      })),
+      headlines: (newsPack.news || []).slice(0, 5).map(n => ({ title: n.title || n.headline || 'Headline', site: n.site || n.source || 'Source', url: n.url || '', publishedDate: n.publishedDate || n.date || '' })),
       note: newsPack.enabled ? 'Server-side calendar/news source active.' : 'Add FMP_API_KEY on Render to enable full calendar/news scoring.'
     },
     scorecard: {
@@ -604,22 +791,27 @@ function buildDashboard(payload) {
       total: totalScore,
       grade,
       confidence,
-      note: 'Score reflects alignment, not guaranteed outcome.'
+      note: 'Score reflects analytical alignment, not guaranteed outcome.'
     },
     correlation,
-    replay: {
-      yesterday: yesterdayFrame,
-      frames: replayFrames,
-      note: 'Replay uses recent M15 snapshots and derived bias states.'
-    },
+    replay: { yesterday: yesterdayFrame, frames: replayFrames, note: 'Replay uses recent M15 snapshots and derived bias states.' },
     journalSeed,
-    alertsReference: {
-      pdh: round(pdh),
-      pdl: round(pdl),
-      eq: round(eq),
-      spreadWarn: SPREAD_WARN,
-      actionability,
-      premiumDiscount
+    alertsReference: { pdh: round(pdh), pdl: round(pdl), eq: round(eq), spreadWarn: SPREAD_WARN, actionability, premiumDiscount },
+    intelligence: {
+      contradiction,
+      stateMachine,
+      confidenceSplit,
+      scenarioTree,
+      setupGate,
+      whyBias,
+      whyNoSetup,
+      marketDNA,
+      trustLayer,
+      narrativeFlow,
+      dailyBrief,
+      smartFocus,
+      sessionPersonality: { name: session.current, note: session.personality },
+      marketMap: { pdh: round(pdh), pdl: round(pdl), pwh: round(pwh), pwl: round(pwl), eq: round(eq), current: round(currentPrice), dailyOpen: round(dailyOpen) }
     },
     metadata: {
       appName: APP_NAME,
@@ -628,33 +820,25 @@ function buildDashboard(payload) {
       userLocalDateTime: formatHuman(USER_TIMEZONE, now),
       nyDateTime: formatHuman('America/New_York', now),
       tradingDay: `${formatDateKey('America/New_York', now)} (New York basis)`,
-      methodology: 'ICT / IPDA evidence-based auto analysis',
+      methodology: 'ICT / IPDA evidence-based autonomous analysis',
       inputMode: 'Server-side credentials only',
       status: statusLabel
     },
     sourceAudit: [
       { name: 'OANDA pricing', status: 'used', type: 'HIGH', purpose: 'Live bid/ask/current price' },
-      { name: 'OANDA candles', status: 'used', type: 'HIGH', purpose: 'PDH/PDL/PWH/PWL, chart, replay' },
+      { name: 'OANDA candles', status: 'used', type: 'HIGH', purpose: 'PDH/PDL/PWH/PWL, chart, replay, structural math' },
       { name: 'FMP calendar/news', status: newsPack.enabled ? 'used-if-available' : 'not configured', type: newsPack.enabled ? 'MEDIUM' : 'N/A', purpose: 'News risk engine' },
       { name: 'Yahoo macro proxy', status: (macroSeries.dxy || macroSeries.tnx) ? 'used-if-available' : 'fallback unavailable', type: 'MEDIUM', purpose: 'DXY / yields correlation panel' }
     ],
-    bottomLine: actionability === 'ACTIONABLE'
-      ? 'Liquidity and timing align enough for an actionable watch. Verify on your execution chart before doing anything.'
-      : actionability === 'BLOCKED'
-        ? 'Execution is blocked by thin/weekend conditions. Treat this as context only.'
-        : 'The site is correctly treating this as conditional. Wait for stronger sweep/acceptance alignment or the next active session.'
+    bottomLine: setupGate.status === 'ELIGIBLE'
+      ? 'A scenario path is open, but execution still requires your chart-side confirmation. Keep it disciplined.'
+      : setupGate.status === 'BLOCKED'
+        ? 'The system is intentionally blocking aggressive setup language right now. Treat this as context only.'
+        : 'Web Pro is correctly treating this as watchlist / narrative quality. Patience is part of the edge.'
   };
 
   const snapshots = snapshotStore.get(symbol) || [];
-  snapshots.unshift({
-    at: dashboard.now,
-    price: dashboard.top.price,
-    bias: dashboard.top.combinedBias,
-    actionability: dashboard.top.actionability,
-    grade: dashboard.top.grade,
-    timeframe: tf,
-    status: dashboard.refresh.statusLabel
-  });
+  snapshots.unshift({ at: dashboard.now, price: dashboard.top.price, bias: dashboard.top.combinedBias, actionability: dashboard.top.actionability, grade: dashboard.top.grade, timeframe: tf, status: dashboard.refresh.statusLabel, gateStatus: setupGate.status });
   snapshotStore.set(symbol, snapshots.slice(0, 120));
   dashboard.history = snapshotStore.get(symbol);
 
@@ -718,12 +902,7 @@ const server = http.createServer(async (req, res) => {
     const tf = (url.searchParams.get('tf') || 'M5').toUpperCase();
     const allowedTf = ['M1', 'M5', 'M15', 'H1'];
     if (!allowedTf.includes(tf)) return json(res, 400, { error: true, message: 'Unsupported timeframe' });
-    if (!OANDA_ACCOUNT_ID || !OANDA_API_TOKEN) {
-      return json(res, 200, {
-        configured: false,
-        message: 'Set OANDA_ACCOUNT_ID and OANDA_API_TOKEN on Render.'
-      });
-    }
+    if (!OANDA_ACCOUNT_ID || !OANDA_API_TOKEN) return json(res, 200, { configured: false, message: 'Set OANDA_ACCOUNT_ID and OANDA_API_TOKEN on Render.' });
     try {
       const dashboard = await loadDashboard(symbol, tf);
       return json(res, 200, dashboard);

@@ -2,9 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
   <title>Web Pro</title>
-  <meta name="theme-color" content="#07111f" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -14,219 +13,425 @@
   <div class="bg"></div>
   <div class="glow glow-a"></div>
   <div class="glow glow-b"></div>
-  <header class="shell topbar">
-    <div class="brand-wrap">
-      <div class="brand-mark">WP</div>
-      <div>
-        <div class="eyebrow">OANDA live ICT / IPDA workspace</div>
-        <h1>Web Pro</h1>
-        <p class="tagline">A trader cockpit with explainable bias, smart focus, disciplined no-trade guidance, personal trading memory, and a daily brief built for fast mobile decision support.</p>
-      </div>
-    </div>
-    <div class="top-actions">
-      <button id="refreshBtn" class="btn primary">Refresh</button>
-      <button id="autoBtn" class="btn ghost">Auto: On</button>
-      <button id="notifBtn" class="btn ghost">Alerts</button>
-    </div>
-  </header>
 
-  <main id="mainGrid" class="shell main-grid">
-    <section class="hero glass card">
-      <div class="hero-head">
-        <div class="seg-row">
-          <div id="symbolTabs" class="seg"></div>
-          <div id="tfTabs" class="seg"></div>
-        </div>
-        <div class="status-pills">
-          <span id="freshnessPill" class="pill live">Live</span>
-          <span id="modePill" class="pill">Mode</span>
-          <span id="sessionPill" class="pill">Session</span>
-          <span id="newsPill" class="pill">News</span>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand-wrap">
+        <div class="brand-mark">WP</div>
+        <div>
+          <div class="eyebrow">Autonomous ICT / IPDA intelligence cockpit</div>
+          <h1>Web Pro</h1>
+          <p class="tagline">Server-side OANDA XAUUSD intelligence with contradiction control, state-machine analysis, scenario branching, setup gating, and disciplined anti-fabrication output.</p>
         </div>
       </div>
-      <div class="hero-body">
-        <div class="price-panel">
-          <div class="overline" id="symbolLabel">XAU_USD</div>
-          <div id="priceVal" class="price">--</div>
-          <div id="quoteTime" class="muted">Waiting for price...</div>
-          <div class="mini-stats four">
-            <div class="stat glass inset"><div class="k">Bid</div><div id="bidVal" class="v">--</div></div>
-            <div class="stat glass inset"><div class="k">Ask</div><div id="askVal" class="v">--</div></div>
-            <div class="stat glass inset"><div class="k">Spread</div><div id="spreadVal" class="v">--</div></div>
-            <div class="stat glass inset"><div class="k">Auto</div><div id="refreshVal" class="v">--</div></div>
-          </div>
-        </div>
-        <div class="headline-cards">
-          <div class="headline-card glass inset"><div class="k">Combined Bias</div><div id="biasVal" class="big">--</div></div>
-          <div class="headline-card glass inset"><div class="k">Actionability</div><div id="actionVal" class="big">--</div></div>
-          <div class="headline-card glass inset"><div class="k">Score</div><div id="scoreVal" class="big">--</div></div>
-        </div>
+      <div class="top-actions">
+        <button id="refreshBtn" class="btn primary">Refresh now</button>
+        <button id="autoBtn" class="btn ghost">Auto: On</button>
       </div>
-    </section>
+    </header>
 
-    <section class="grid two priority-grid">
-      <article id="section-brief" class="card glass brief-card">
-        <div class="section-head"><h2>Daily Brief</h2><div id="briefPill" class="pill">Waiting</div></div>
-        <div id="briefLead" class="brief-lead">Loading daily posture...</div>
-        <div id="briefMeta" class="brief-meta"></div>
-        <div id="briefBullets" class="brief-bullets"></div>
-      </article>
-      <article id="section-focus" class="card glass focus-card">
-        <div class="section-head"><h2>Smart Focus Engine</h2><div id="focusPill" class="pill">Focus</div></div>
-        <div id="focusTitle" class="focus-title">Loading focus...</div>
-        <p id="focusReason" class="muted focus-reason">Preparing your next best read...</p>
-        <div id="focusTargets" class="focus-targets"></div>
-        <div class="focus-actions">
-          <button id="focusJumpBtn" class="btn primary small">Jump to focus</button>
-          <div id="focusNote" class="muted"></div>
-        </div>
-      </article>
-    </section>
-
-    <section class="grid two reasoning-grid">
-      <article id="section-why" class="card glass reason-card">
-        <div class="section-head"><h2>Why this bias?</h2><button id="whyToggleBtn" class="btn ghost small">Show details</button></div>
-        <div id="whySummary" class="reason-summary">Loading bias reasoning...</div>
-        <div id="confidenceSplit" class="confidence-grid"></div>
-        <div id="whyBody" class="why-body hidden">
-          <div class="why-column">
-            <div class="line-title">Confirmed</div>
-            <div id="whyConfirmed" class="stack tiny"></div>
+    <main id="mainGrid" class="main-grid">
+      <section class="card hero glass">
+        <div class="hero-head">
+          <div class="seg-row">
+            <div id="symbolTabs" class="seg"></div>
+            <div id="tfTabs" class="seg small"></div>
           </div>
-          <div class="why-column">
-            <div class="line-title">Proxy / inferred</div>
-            <div id="whyProxy" class="stack tiny"></div>
-          </div>
-          <div class="why-column">
-            <div class="line-title">Estimated / narrative</div>
-            <div id="whyEstimated" class="stack tiny"></div>
-          </div>
-          <div class="why-column">
-            <div class="line-title">Invalidation / what changes the view</div>
-            <div id="whyInvalidation" class="stack tiny"></div>
+          <div class="status-pills">
+            <span id="freshnessPill" class="pill">Loading</span>
+            <span id="modePill" class="pill">Loading</span>
+            <span id="sessionPill" class="pill">Loading</span>
+            <span id="newsPill" class="pill">Loading</span>
           </div>
         </div>
-      </article>
-      <article id="section-donothing" class="card glass dont-card">
-        <div class="section-head"><h2>Do Nothing intelligence</h2><div id="doNothingPill" class="pill">Discipline</div></div>
-        <div id="doNothingState" class="dont-state">Loading discipline guard...</div>
-        <div class="dont-grid">
+
+        <div class="hero-body">
           <div>
-            <div class="line-title">Why pause / why not</div>
-            <div id="doNothingReasons" class="stack tiny"></div>
+            <div class="overline" id="symbolLabel">XAU/USD</div>
+            <div class="price-row">
+              <div id="priceVal" class="price">--</div>
+              <div class="top-stack">
+                <div class="mini-k">Quote timestamp</div>
+                <div id="quoteTime" class="mini-v slim">--</div>
+              </div>
+            </div>
+            <div class="mini-stats four">
+              <div class="stat"><div class="k">Bid</div><div id="bidVal" class="v">--</div></div>
+              <div class="stat"><div class="k">Ask</div><div id="askVal" class="v">--</div></div>
+              <div class="stat"><div class="k">Spread</div><div id="spreadVal" class="v">--</div></div>
+              <div class="stat"><div class="k">Refresh</div><div id="refreshVal" class="v">--</div></div>
+            </div>
           </div>
+          <div class="headline-cards">
+            <div class="headline-card"><div class="k">Combined bias</div><div id="biasVal" class="big">--</div></div>
+            <div class="headline-card"><div class="k">Actionability</div><div id="actionVal" class="big">--</div></div>
+            <div class="headline-card"><div class="k">Eligibility gate</div><div id="gateVal" class="big">--</div></div>
+            <div class="headline-card"><div class="k">Score / confidence</div><div id="scoreVal" class="big">--</div></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="grid two">
+        <article class="card glass accent">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">15-second read</div>
+              <h2>Daily Brief</h2>
+            </div>
+            <span id="briefPill" class="pill">Loading</span>
+          </div>
+          <div id="briefLead" class="brief-lead">Loading...</div>
+          <div id="briefMeta" class="brief-meta"></div>
+          <div id="briefBullets" class="brief-bullets"></div>
+        </article>
+
+        <article class="card glass focus-target-section" id="smartFocusSection">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">Attention routing</div>
+              <h2>Smart Focus Engine</h2>
+            </div>
+            <span id="focusPill" class="pill">Priority</span>
+          </div>
+          <div id="focusTitle" class="focus-title">Loading...</div>
+          <p id="focusReason" class="muted focus-reason"></p>
+          <div id="focusTargets" class="focus-targets"></div>
+          <div class="focus-actions">
+            <div id="focusNote" class="muted"></div>
+            <button id="focusJumpBtn" class="btn small">Jump to focus</button>
+          </div>
+        </article>
+      </section>
+
+      <article class="card glass chart-wrap focus-target-section" id="marketMapSection">
+        <div class="section-head">
           <div>
-            <div class="line-title">Wait for</div>
-            <div id="doNothingWaitFor" class="stack tiny"></div>
+            <div class="eyebrow">Live structure map</div>
+            <h2>Chart + Market Map</h2>
           </div>
+          <div id="chartMeta" class="muted"></div>
+        </div>
+        <canvas id="chartCanvas"></canvas>
+        <div class="legend">
+          <span><i class="dot dot-blue"></i>Current price</span>
+          <span><i class="dot dot-amber"></i>PDH</span>
+          <span><i class="dot dot-red"></i>PDL</span>
+          <span><i class="dot dot-green"></i>High / low markers</span>
+        </div>
+        <div id="marketMapBox" class="mini-stats four mt-12"></div>
+      </article>
+
+      <section class="grid two priority-grid">
+        <article class="card glass focus-target-section" id="setupGateSection">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">Discipline gate</div>
+              <h2>Setup Eligibility Gate</h2>
+            </div>
+            <span id="gatePill" class="pill">Loading</span>
+          </div>
+          <div id="gateState" class="focus-title">Loading...</div>
+          <p id="gateReason" class="muted focus-reason"></p>
+          <div id="gateCodes" class="stack"></div>
+        </article>
+
+        <article class="card glass focus-target-section" id="whyNoSetupSection">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">Protect capital</div>
+              <h2>Why No Setup?</h2>
+            </div>
+            <span id="whyNoSetupPill" class="pill">Explain</span>
+          </div>
+          <div id="whyNoSetupTitle" class="focus-title">Loading...</div>
+          <p id="whyNoSetupReason" class="muted focus-reason"></p>
+          <div id="whyNoSetupItems" class="stack"></div>
+        </article>
+      </section>
+
+      <section class="grid two reasoning-grid">
+        <article class="card glass focus-target-section" id="contradictionEngineSection">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">Cross-check core logic</div>
+              <h2>Contradiction Engine</h2>
+            </div>
+            <span id="contradictionPill" class="pill">Loading</span>
+          </div>
+          <div id="contradictionSummary" class="reason-summary">Loading...</div>
+          <div class="why-body">
+            <div>
+              <div class="line-title">Supports</div>
+              <div id="contradictionSupports" class="stack tiny"></div>
+            </div>
+            <div>
+              <div class="line-title">Friction / blockers</div>
+              <div id="contradictionFriction" class="stack tiny"></div>
+            </div>
+          </div>
+        </article>
+
+        <article class="card glass focus-target-section" id="stateMachineSection">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">Where the market is now</div>
+              <h2>Structural State Machine</h2>
+            </div>
+            <span id="statePhasePill" class="pill">Loading</span>
+          </div>
+          <div id="stateCurrent" class="focus-title">Loading...</div>
+          <p id="stateNext" class="muted focus-reason"></p>
+          <div id="stateTimeline" class="stack"></div>
+        </article>
+      </section>
+
+      <section class="grid two">
+        <article class="card glass focus-target-section" id="scenarioTreeSection">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">A / B path logic</div>
+              <h2>Scenario Tree</h2>
+            </div>
+            <span id="scenarioPill" class="pill">Loading</span>
+          </div>
+          <div id="scenarioBox" class="stack"></div>
+        </article>
+
+        <article class="card glass focus-target-section" id="confidenceSection">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">Know what is weak</div>
+              <h2>Confidence Split</h2>
+            </div>
+            <button id="whyToggleBtn" class="btn small">Toggle detail</button>
+          </div>
+          <div id="confidenceSplit" class="confidence-grid"></div>
+          <div id="confidenceInsight" class="muted"></div>
+        </article>
+      </section>
+
+      <section class="grid two">
+        <article class="card glass reason-card focus-target-section" id="whyBiasSection">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">Balanced reasoning</div>
+              <h2>Why This Bias?</h2>
+            </div>
+            <span id="whyBiasPill" class="pill">Explain</span>
+          </div>
+          <div id="whySummary" class="reason-summary">Loading...</div>
+          <div id="whyBody" class="why-body">
+            <div>
+              <div class="line-title">Why bullish</div>
+              <div id="whyBullish" class="stack tiny"></div>
+            </div>
+            <div>
+              <div class="line-title">Why bearish</div>
+              <div id="whyBearish" class="stack tiny"></div>
+            </div>
+            <div>
+              <div class="line-title">Why neutral / reduced</div>
+              <div id="whyNeutral" class="stack tiny"></div>
+            </div>
+            <div>
+              <div class="line-title">Invalidation</div>
+              <div id="whyInvalidation" class="stack tiny"></div>
+            </div>
+          </div>
+        </article>
+
+        <article class="card glass dont-card focus-target-section" id="doNothingSection">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">The edge of doing less</div>
+              <h2>Do Nothing Intelligence</h2>
+            </div>
+            <span id="doNothingPill" class="pill">Loading</span>
+          </div>
+          <div id="doNothingState" class="dont-state">Loading...</div>
+          <div class="dont-grid">
+            <div>
+              <div class="line-title">Why wait</div>
+              <div id="doNothingReasons" class="stack tiny"></div>
+            </div>
+            <div>
+              <div class="line-title">Wait for</div>
+              <div id="doNothingWaitFor" class="stack tiny"></div>
+            </div>
+            <div>
+              <div class="line-title">Allowed now</div>
+              <div id="doNothingAllow" class="stack tiny"></div>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section class="grid two">
+        <article class="card glass">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">Context quality</div>
+              <h2>Market DNA</h2>
+            </div>
+          </div>
+          <div id="marketDnaBox" class="panel-grid"></div>
+          <div id="marketDnaNarrative" class="muted mt-12"></div>
+        </article>
+
+        <article class="card glass">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">Trust and freshness</div>
+              <h2>Source Trust Layer</h2>
+            </div>
+          </div>
+          <div id="trustBox" class="stack"></div>
+        </article>
+      </section>
+
+      <section class="grid two">
+        <article class="card glass">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">Session intent</div>
+              <h2>Session Brain</h2>
+            </div>
+          </div>
+          <div id="sessionBox" class="panel-grid"></div>
+          <div class="line-title mt-12">Session personalities</div>
+          <div id="sessionWindowList" class="stack tiny"></div>
+        </article>
+
+        <article class="card glass focus-target-section" id="newsIntelligenceSection">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">Macro / calendar engine</div>
+              <h2>News Intelligence</h2>
+            </div>
+          </div>
+          <div id="newsBox" class="stack"></div>
+        </article>
+      </section>
+
+      <section class="grid two">
+        <article class="card glass">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">Numeric structure</div>
+              <h2>ICT / IPDA Panels</h2>
+            </div>
+          </div>
+          <div id="ictPanels" class="panel-grid"></div>
+        </article>
+
+        <article class="card glass">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">Analytical alignment</div>
+              <h2>Setup Scorecard</h2>
+            </div>
+          </div>
+          <div id="scorecardBox" class="score-grid"></div>
+        </article>
+      </section>
+
+      <section class="grid two">
+        <article class="card glass">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">Explain simply</div>
+              <h2>Narrative → State → Action</h2>
+            </div>
+          </div>
+          <div id="narrativeBox" class="stack"></div>
+          <p id="bottomLine" class="bottom-line mt-12"></p>
+        </article>
+
+        <article class="card glass">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">Macro divergence proxy</div>
+              <h2>Correlation / SMT Proxy</h2>
+            </div>
+          </div>
+          <div id="correlationBox" class="stack"></div>
+        </article>
+      </section>
+
+      <section class="grid two">
+        <article class="card glass memory-card">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">Coach mode</div>
+              <h2>Personal Trading Memory</h2>
+            </div>
+          </div>
+          <div id="memoryHero" class="memory-hero">Loading...</div>
+          <div id="memoryMetrics" class="memory-metrics"></div>
+          <div id="memoryInsights" class="stack tiny"></div>
+        </article>
+
+        <article class="card glass">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">Journal input</div>
+              <h2>Journal Snapshot</h2>
+            </div>
+          </div>
+          <div class="form-grid">
+            <label class="field"><span>Bias taken</span><input id="journalBias" type="text" placeholder="Bullish / bearish / neutral"></label>
+            <label class="field"><span>Outcome</span><input id="journalOutcome" type="text" placeholder="Win / loss / scratch"></label>
+            <label class="field full"><span>Comment</span><textarea id="journalComment" placeholder="What did you do? Why?"></textarea></label>
+            <label class="field full"><span>Lesson</span><textarea id="journalLesson" placeholder="What should future you remember?"></textarea></label>
+          </div>
+          <div class="top-actions narrow">
+            <button id="saveJournalBtn" class="btn primary">Save journal</button>
+            <button id="exportJournalBtn" class="btn ghost">Export memory</button>
+            <button id="clearJournalBtn" class="btn ghost">Clear</button>
+          </div>
+          <div id="journalPreview" class="stack tiny"></div>
+        </article>
+      </section>
+
+      <section class="grid two">
+        <article class="card glass">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">Reasoning replay</div>
+              <h2>Replay / Historical</h2>
+            </div>
+          </div>
+          <div class="replay-head">
+            <button id="replayPrev" class="btn small">Prev</button>
+            <input id="replaySlider" type="range" min="0" max="0" value="0">
+            <button id="replayNext" class="btn small">Next</button>
+          </div>
+          <div id="replayCard" class="panel-grid"></div>
+        </article>
+
+        <article class="card glass">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">Session memory</div>
+              <h2>Recent History</h2>
+            </div>
+          </div>
+          <div id="historyList" class="stack tiny"></div>
+        </article>
+      </section>
+
+      <article class="card glass inset">
+        <div class="section-head">
           <div>
-            <div class="line-title">Only allow when</div>
-            <div id="doNothingAllow" class="stack tiny"></div>
+            <div class="eyebrow">Service metadata</div>
+            <h2>System Context</h2>
           </div>
+          <div class="muted">Runtime / source status</div>
         </div>
+        <div id="metaBox" class="stack tiny"></div>
       </article>
-    </section>
-
-    <section id="section-chart" class="chart-wrap card glass focus-target-section">
-      <div class="section-head"><h2>Live Chart</h2><div id="chartMeta" class="muted"></div></div>
-      <canvas id="chartCanvas" height="320"></canvas>
-      <div class="legend">
-        <span><i class="dot dot-blue"></i> Current price</span>
-        <span><i class="dot dot-amber"></i> PDH</span>
-        <span><i class="dot dot-red"></i> PDL</span>
-        <span><i class="dot dot-green"></i> Highest / Lowest</span>
-      </div>
-    </section>
-
-    <section class="grid two">
-      <article id="section-ict" class="card glass focus-target-section">
-        <div class="section-head"><h2>ICT / IPDA Panels</h2><div class="muted">Signal components</div></div>
-        <div id="ictPanels" class="panel-grid"></div>
-      </article>
-      <article id="section-session" class="card glass focus-target-section">
-        <div class="section-head"><h2>Session Box</h2><div class="muted">Active / next / countdown</div></div>
-        <div id="sessionBox" class="panel-grid"></div>
-      </article>
-    </section>
-
-    <section class="grid two">
-      <article id="section-news" class="card glass focus-target-section">
-        <div class="section-head"><h2>News / Calendar</h2><div class="muted">USD macro risk engine</div></div>
-        <div id="newsBox" class="stack"></div>
-      </article>
-      <article id="section-scorecard" class="card glass focus-target-section">
-        <div class="section-head"><h2>Setup Scorecard</h2><div class="muted">100-point model</div></div>
-        <div id="scorecardBox" class="score-grid"></div>
-      </article>
-    </section>
-
-    <section class="grid two">
-      <article class="card glass">
-        <div class="section-head"><h2>Alerts</h2><div class="muted">Browser-side smart alerts</div></div>
-        <div class="alerts-grid">
-          <label><input type="checkbox" id="alertPdhPdl" checked> PDH / PDL touch</label>
-          <label><input type="checkbox" id="alertPd" checked> Premium / Discount entry</label>
-          <label><input type="checkbox" id="alertSession" checked> Session start</label>
-          <label><input type="checkbox" id="alertSpread" checked> Spread wide warning</label>
-          <label><input type="checkbox" id="alertAction" checked> Actionability change</label>
-        </div>
-        <div id="alertLog" class="stack tiny"></div>
-      </article>
-      <article class="card glass">
-        <div class="section-head"><h2>SMT / Correlation</h2><div class="muted">Gold, DXY, yields, proxies</div></div>
-        <div id="correlationBox" class="stack"></div>
-      </article>
-    </section>
-
-    <section class="grid two">
-      <article class="card glass">
-        <div class="section-head"><h2>Replay / Historical</h2><div class="muted">Yesterday + recent bias frames</div></div>
-        <div class="replay-head">
-          <button id="replayPrev" class="btn ghost small">Prev</button>
-          <input id="replaySlider" type="range" min="0" max="0" value="0" />
-          <button id="replayNext" class="btn ghost small">Next</button>
-        </div>
-        <div id="replayCard" class="panel-grid"></div>
-        <div id="historyList" class="stack tiny"></div>
-      </article>
-      <article id="section-memory" class="card glass memory-card focus-target-section">
-        <div class="section-head"><h2>Personal Trading Memory</h2><div class="muted">Learns from your saved journal entries</div></div>
-        <div id="memoryHero" class="memory-hero">Save a few journal entries to unlock personal coaching.</div>
-        <div id="memoryMetrics" class="memory-metrics"></div>
-        <div id="memoryInsights" class="stack tiny"></div>
-      </article>
-    </section>
-
-    <section class="grid two">
-      <article id="section-journal" class="card glass focus-target-section">
-        <div class="section-head"><h2>Trade Journal</h2><div class="muted">Saved locally on this device</div></div>
-        <div class="form-grid">
-          <div class="field"><label>Bias</label><input id="journalBias" /></div>
-          <div class="field"><label>Outcome</label><input id="journalOutcome" /></div>
-          <div class="field full"><label>Comment</label><textarea id="journalComment"></textarea></div>
-          <div class="field full"><label>Mistake / Lesson</label><textarea id="journalLesson"></textarea></div>
-          <div class="field full"><label>Screenshot</label><input id="journalShot" type="file" accept="image/*" /></div>
-        </div>
-        <div class="top-actions narrow">
-          <button id="saveJournalBtn" class="btn primary">Save Journal</button>
-          <button id="exportJournalBtn" class="btn ghost">Export JSON</button>
-          <button id="clearJournalBtn" class="btn ghost">Clear current</button>
-        </div>
-        <div id="journalPreview" class="stack tiny"></div>
-      </article>
-      <article class="card glass">
-        <div class="section-head"><h2>Service / Source Audit</h2><div class="muted">What the app is using</div></div>
-        <div id="metaBox" class="stack"></div>
-      </article>
-    </section>
-
-    <section class="grid one">
-      <article class="card glass accent">
-        <div class="section-head"><h2>Bottom Line</h2><div class="muted">Direct conclusion</div></div>
-        <p id="bottomLine" class="bottom-line">Waiting...</p>
-      </article>
-    </section>
-  </main>
+    </main>
+  </div>
 
   <script src="/app.js"></script>
 </body>

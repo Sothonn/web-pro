@@ -1,8 +1,8 @@
 {
-  "name": "web-pro-all-features",
-  "version": "2.0.0",
+  "name": "web-pro-master-intelligence",
+  "version": "3.0.0",
   "private": true,
-  "description": "Web Pro with smart refresh, chart, sessions, news, journal, alerts, replay, scorecard, and correlation panels",
+  "description": "Web Pro master intelligence cockpit with contradiction engine, structural state machine, scenario tree, confidence split, and setup eligibility gating",
   "engines": { "node": ">=18" },
   "scripts": { "start": "node server.js" }
 }
