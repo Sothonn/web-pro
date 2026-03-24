@@ -20,7 +20,7 @@
       <div>
         <div class="eyebrow">OANDA live ICT / IPDA workspace</div>
         <h1>Web Pro</h1>
-        <p class="tagline">Smart refresh, chart, session intelligence, news risk, replay, alerts, journal, scorecard, multi-symbol mode, and correlation panel.</p>
+        <p class="tagline">A trader cockpit with explainable bias, smart focus, disciplined no-trade guidance, personal trading memory, and a daily brief built for fast mobile decision support.</p>
       </div>
     </div>
     <div class="top-actions">
@@ -30,7 +30,7 @@
     </div>
   </header>
 
-  <main class="shell main-grid">
+  <main id="mainGrid" class="shell main-grid">
     <section class="hero glass card">
       <div class="hero-head">
         <div class="seg-row">
@@ -64,7 +64,70 @@
       </div>
     </section>
 
-    <section class="chart-wrap card glass">
+    <section class="grid two priority-grid">
+      <article id="section-brief" class="card glass brief-card">
+        <div class="section-head"><h2>Daily Brief</h2><div id="briefPill" class="pill">Waiting</div></div>
+        <div id="briefLead" class="brief-lead">Loading daily posture...</div>
+        <div id="briefMeta" class="brief-meta"></div>
+        <div id="briefBullets" class="brief-bullets"></div>
+      </article>
+      <article id="section-focus" class="card glass focus-card">
+        <div class="section-head"><h2>Smart Focus Engine</h2><div id="focusPill" class="pill">Focus</div></div>
+        <div id="focusTitle" class="focus-title">Loading focus...</div>
+        <p id="focusReason" class="muted focus-reason">Preparing your next best read...</p>
+        <div id="focusTargets" class="focus-targets"></div>
+        <div class="focus-actions">
+          <button id="focusJumpBtn" class="btn primary small">Jump to focus</button>
+          <div id="focusNote" class="muted"></div>
+        </div>
+      </article>
+    </section>
+
+    <section class="grid two reasoning-grid">
+      <article id="section-why" class="card glass reason-card">
+        <div class="section-head"><h2>Why this bias?</h2><button id="whyToggleBtn" class="btn ghost small">Show details</button></div>
+        <div id="whySummary" class="reason-summary">Loading bias reasoning...</div>
+        <div id="confidenceSplit" class="confidence-grid"></div>
+        <div id="whyBody" class="why-body hidden">
+          <div class="why-column">
+            <div class="line-title">Confirmed</div>
+            <div id="whyConfirmed" class="stack tiny"></div>
+          </div>
+          <div class="why-column">
+            <div class="line-title">Proxy / inferred</div>
+            <div id="whyProxy" class="stack tiny"></div>
+          </div>
+          <div class="why-column">
+            <div class="line-title">Estimated / narrative</div>
+            <div id="whyEstimated" class="stack tiny"></div>
+          </div>
+          <div class="why-column">
+            <div class="line-title">Invalidation / what changes the view</div>
+            <div id="whyInvalidation" class="stack tiny"></div>
+          </div>
+        </div>
+      </article>
+      <article id="section-donothing" class="card glass dont-card">
+        <div class="section-head"><h2>Do Nothing intelligence</h2><div id="doNothingPill" class="pill">Discipline</div></div>
+        <div id="doNothingState" class="dont-state">Loading discipline guard...</div>
+        <div class="dont-grid">
+          <div>
+            <div class="line-title">Why pause / why not</div>
+            <div id="doNothingReasons" class="stack tiny"></div>
+          </div>
+          <div>
+            <div class="line-title">Wait for</div>
+            <div id="doNothingWaitFor" class="stack tiny"></div>
+          </div>
+          <div>
+            <div class="line-title">Only allow when</div>
+            <div id="doNothingAllow" class="stack tiny"></div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section id="section-chart" class="chart-wrap card glass focus-target-section">
       <div class="section-head"><h2>Live Chart</h2><div id="chartMeta" class="muted"></div></div>
       <canvas id="chartCanvas" height="320"></canvas>
       <div class="legend">
@@ -76,22 +139,22 @@
     </section>
 
     <section class="grid two">
-      <article class="card glass">
+      <article id="section-ict" class="card glass focus-target-section">
         <div class="section-head"><h2>ICT / IPDA Panels</h2><div class="muted">Signal components</div></div>
         <div id="ictPanels" class="panel-grid"></div>
       </article>
-      <article class="card glass">
+      <article id="section-session" class="card glass focus-target-section">
         <div class="section-head"><h2>Session Box</h2><div class="muted">Active / next / countdown</div></div>
         <div id="sessionBox" class="panel-grid"></div>
       </article>
     </section>
 
     <section class="grid two">
-      <article class="card glass">
+      <article id="section-news" class="card glass focus-target-section">
         <div class="section-head"><h2>News / Calendar</h2><div class="muted">USD macro risk engine</div></div>
         <div id="newsBox" class="stack"></div>
       </article>
-      <article class="card glass">
+      <article id="section-scorecard" class="card glass focus-target-section">
         <div class="section-head"><h2>Setup Scorecard</h2><div class="muted">100-point model</div></div>
         <div id="scorecardBox" class="score-grid"></div>
       </article>
@@ -126,7 +189,16 @@
         <div id="replayCard" class="panel-grid"></div>
         <div id="historyList" class="stack tiny"></div>
       </article>
-      <article class="card glass">
+      <article id="section-memory" class="card glass memory-card focus-target-section">
+        <div class="section-head"><h2>Personal Trading Memory</h2><div class="muted">Learns from your saved journal entries</div></div>
+        <div id="memoryHero" class="memory-hero">Save a few journal entries to unlock personal coaching.</div>
+        <div id="memoryMetrics" class="memory-metrics"></div>
+        <div id="memoryInsights" class="stack tiny"></div>
+      </article>
+    </section>
+
+    <section class="grid two">
+      <article id="section-journal" class="card glass focus-target-section">
         <div class="section-head"><h2>Trade Journal</h2><div class="muted">Saved locally on this device</div></div>
         <div class="form-grid">
           <div class="field"><label>Bias</label><input id="journalBias" /></div>
@@ -138,17 +210,17 @@
         <div class="top-actions narrow">
           <button id="saveJournalBtn" class="btn primary">Save Journal</button>
           <button id="exportJournalBtn" class="btn ghost">Export JSON</button>
-          <button id="clearJournalBtn" class="btn ghost">Clear</button>
+          <button id="clearJournalBtn" class="btn ghost">Clear current</button>
         </div>
         <div id="journalPreview" class="stack tiny"></div>
       </article>
-    </section>
-
-    <section class="grid two">
       <article class="card glass">
         <div class="section-head"><h2>Service / Source Audit</h2><div class="muted">What the app is using</div></div>
         <div id="metaBox" class="stack"></div>
       </article>
+    </section>
+
+    <section class="grid one">
       <article class="card glass accent">
         <div class="section-head"><h2>Bottom Line</h2><div class="muted">Direct conclusion</div></div>
         <p id="bottomLine" class="bottom-line">Waiting...</p>
