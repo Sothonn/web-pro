@@ -1,0 +1,71 @@
+.signal-frequency-card {
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 24px;
+  background: linear-gradient(180deg, rgba(13,23,52,.96), rgba(7,14,31,.92));
+  padding: 18px;
+}
+
+.signal-frequency-topline {
+  margin: 10px 0 14px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(255,255,255,.03);
+  border: 1px solid rgba(255,255,255,.05);
+  color: #e7eefc;
+  font-weight: 700;
+}
+
+.signal-frequency-grid {
+  display: grid;
+  gap: 14px;
+}
+
+.signal-frequency-box {
+  border-radius: 18px;
+  border: 1px solid rgba(255,255,255,.06);
+  background: rgba(255,255,255,.025);
+  padding: 14px;
+}
+
+.box-k {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .16em;
+  color: #8ea8d8;
+  margin-bottom: 8px;
+}
+
+.box-status {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.05;
+  color: #f4f7ff;
+}
+
+.box-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.box-pill {
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,.08);
+  background: rgba(255,255,255,.035);
+  color: #d7e4ff;
+  font-weight: 700;
+}
+
+.box-instruction {
+  margin-top: 10px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.box-note {
+  margin: 10px 0 0;
+  color: #cfd8ec;
+  line-height: 1.45;
+}
