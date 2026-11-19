@@ -1,8 +1,0 @@
-{
-  "name": "web-pro-master-intelligence",
-  "version": "3.0.0",
-  "private": true,
-  "description": "Web Pro master intelligence cockpit with contradiction engine, structural state machine, scenario tree, confidence split, and setup eligibility gating",
-  "engines": { "node": ">=18" },
-  "scripts": { "start": "node server.js" }
-}
