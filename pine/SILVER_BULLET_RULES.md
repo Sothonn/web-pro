@@ -1,0 +1,91 @@
+# ICT Silver Bullet — rule book for `ict_silver_bullet_indicator.pine`
+
+Source: *ICT Silver Bullet Model Explained* (PDF pages 11, 12, 4 — masterclass page, chart examples #1–#3, $NQ examples #2–#3).
+Every rule below is a setting in the indicator; defaults are shown.
+
+## 1. What the PDF says (source of truth)
+
+| Topic | PDF statement |
+|---|---|
+| Model | Time-based algorithmic model; price delivers **from a Fair Value Gap toward a clearly defined draw on liquidity** inside a 60-minute window. |
+| Windows (New York time) | London Open **03:00–04:00** · AM **10:00–11:00** · PM **14:00–15:00** |
+| Draw on liquidity (DOL) | PDH/PDL, previous session highs/lows, previous weekly high/low, HTF inefficiencies. Charts also use old daily highs/lows, NWOG, overnight low, engineered (intraday) liquidity. |
+| Entry | Inside an FVG **formed within the window**, in the direction of the DOL, after price **rebalances** (retraces into) it. |
+| Minimum framework | **10 points (40 ticks)** indices, **15 pips** forex — measured as expected delivery (FVG → DOL), not the realised trade. |
+| Bias | "Need not be daily bias" — the job is finding the next most likely DOL. |
+| Market / TF in examples | NQ (Nasdaq-100 E-mini, US100 CFD). Execution 1m; context 15m / 1h. |
+
+Common sequence in all 7 charts: **raid of liquidity → shift the other way (MSS / CISD / displacement) → DOL = opposite-side liquidity → displacement FVG in the window → retrace into FVG → entry → DOL reached.**
+
+## 2. Step-by-step rules (as coded)
+
+| # | Step | Rule (default) |
+|---|---|---|
+| 0 | Market / timeframe | Any symbol; defaults tuned for NQ/ES on **1m** (works 1–5m; dashboard warns otherwise). Timezone `America/New_York` (DST-aware). |
+| 1 | Liquidity map | Untaken levels: PDH/PDL + old daily H/L (5 trading days), previous session H/L (Asia 20:00–00:00, London 02:00–05:00, NY AM 09:30–12:00, NY PM 13:30–16:00), PWH/PWL, NWOG edges, intraday swing H/L (10-bar pivots). |
+| 2 | Raid | Price trades through an untaken level (wick is enough; option: must close back inside). The level is then removed from the pool. |
+| 3 | Bias | **Bullish** = sell-side raid followed within 60 bars by a bullish **CISD or MSS**. **Bearish** = mirror. Resets every trading day. |
+| 4 | DOL | Nearest untaken level in the bias direction that is **≥ minimum framework** from the entry (swings count for raids, not as targets). |
+| 5 | Window | Setups only inside enabled windows. |
+| 6 | Setup | **Displacement FVG** toward the DOL, confirmed when candle 3 closes inside the window. A limit order is placed. |
+| 7 | Entry | Limit at the FVG **near edge** (first touch). Filled when a later bar trades into it. |
+| 8 | Stop loss | Beyond **FVG candle 1** (+1 tick). |
+| 9 | Take profit | The **DOL**. |
+| 10 | Cancel (before fill) | Window ends · DOL/target reached first · bias flips · newer FVG replaces it. |
+| 11 | Exit | TP, SL, or close at **16:00 NY**. |
+| 12 | Limits | **1 filled trade per window, max 3 per day.** Cancelled setups don't count. |
+
+## 3. Definitions
+
+| Concept | Definition used |
+|---|---|
+| FVG (BISI / SIBI) | Bullish: `low[0] > high[2]`. Bearish: `high[0] < low[2]`. Min size 1 tick. |
+| Displacement | FVG middle candle closes in FVG direction with body ≥ **1.0 × ATR(14)** (ATR taken before the move). |
+| Raid / stop raid | Trade beyond an untaken liquidity level. |
+| CISD | Bullish: close above the **open of the first candle in the down-close run** that made the raid low (re-anchored if a lower low prints). Bearish: mirror. |
+| MSS | After a raid, first close beyond the last unbroken swing high/low (3-bar pivot). |
+| Old daily high/low | A previous day's high/low not yet traded through (kept 5 trading days). |
+| NWOG | Gap between last week's close and the new week's open; both edges are levels. |
+| Premium / discount | Optional filter: above / below 50% of the current trading-day range. Off. |
+| HTF order flow | Optional filter: direction of the last structure break on the HTF (previous closed bar). Off. |
+| Order block | Not used — the PDF never uses one, so it is not part of the model. |
+
+## 4. Assumptions (judgement calls not in the PDF)
+
+- Stop placement, entry price inside the FVG, cancel rules, 16:00 time exit and trade limits are standard ICT choices (confirmed with you).
+- Bar-close simulation: if SL and TP are hit in the same bar → **SL** (conservative). The fill bar can stop out but cannot hit TP. If entry and DOL are hit in the same bar → **not filled**.
+- Fills at the limit price (no slippage, no gap improvement).
+- Daily / weekly levels follow the symbol's own trading day (NQ futures: 18:00 NY).
+- "HTF inefficiencies" as a DOL are not automated.
+- The bias engine is a mechanical stand-in for the discretionary "where is price going next" skill the PDF stresses; use **Manual** bias if you want to supply that yourself.
+
+## 5. No-repaint guarantees
+
+- All decisions run inside `if barstate.isconfirmed` → only on closed bars.
+- Pivots are used only after their right-side bars close.
+- HTF filter uses the **previous closed** HTF bar (`dir[1]` + `lookahead_on`).
+- Alerts use `alert.freq_once_per_bar_close`.
+
+## 6. Dashboard
+
+Window (live / next) · Bias + reason · HTF filter · current DOL · Status (outside windows / waiting for FVG / pending limit / in trade / done) · trades today · total trades (W/L) · **win rate** · **profit factor** · **net R** · net R per window · last event.
+
+## 7. Alerts
+
+**Detailed (recommended):** create an alert → condition *ICT SB* → **Any alert() function call**. Choose *Text* or *JSON (webhook)* in settings. Toggle setup / entry / TP / SL / cancel & time-exit.
+
+Example JSON (entry):
+
+```json
+{"event":"entry","symbol":"NQ1!","tickerid":"CME_MINI:NQ1!","tf":"1","side":"long","window":"AM",
+ "entry":25830.25,"sl":25807.75,"tp":25891,"dol":25891,"dol_tag":"ODH","price":25830.25,
+ "time":"2026-01-26T15:12:00Z"}
+```
+
+`event` ∈ `setup`, `entry`, `tp`, `sl`, `cancel`, `time_exit`. Exits add `"r"`; cancels add `"note"`. Anything in *Extra JSON fields* (e.g. `"passphrase":"abc","qty":1`) is appended.
+
+**Simple:** four `alertcondition()`s — *SB setup*, *SB entry*, *SB take profit*, *SB stop loss* (use "Once per bar close").
+
+## 8. Install
+
+TradingView → Pine Editor → new indicator → paste `ict_silver_bullet_indicator.pine` → Save → Add to chart. Use a 1-minute NQ/ES chart (or 1–5m on any symbol) with enough history loaded for the stats.
