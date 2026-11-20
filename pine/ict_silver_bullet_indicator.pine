@@ -71,6 +71,7 @@ holdBias  = input.bool(true, "Hold bias until DOL", group = G_BIAS, tooltip = "O
 shiftType = input.string("CISD or MSS", "Shift confirmation", options = ["CISD or MSS", "CISD only", "MSS only"], group = G_BIAS, tooltip = "CISD: close beyond the open of the candle run that made the raid extreme.\nMSS: close beyond the last unbroken swing high / low.")
 mssLen    = input.int(3, "MSS swing strength (bars each side)", minval = 1, maxval = 20, group = G_BIAS)
 raidMax   = input.int(60, "Max bars from raid to shift", minval = 3, maxval = 500, group = G_BIAS, tooltip = "A raid that is not followed by a shift within this many bars is forgotten.")
+raidReset = input.bool(true, "↳ count from the latest raid extreme", group = G_BIAS, tooltip = "On: the timer restarts whenever price makes a new extreme beyond the raid, where the CISD level is re-anchored too.\nOff: the timer counts from the first raid bar (previous behaviour).")
 raidClose = input.bool(false, "Raid must close back inside the level", group = G_BIAS, tooltip = "Off: a wick through the level is a raid. On: the raid candle must also close back on the other side.")
 resetBias = input.bool(true, "Reset bias at new trading day", group = G_BIAS)
 manualDir = input.string("Bullish", "Manual bias", options = ["Bullish", "Bearish"], group = G_BIAS, tooltip = "Used only when Bias engine = Manual.")
@@ -930,6 +931,8 @@ if barstate.isconfirmed
         ssT     := time
         cisdUp  := dnRunOpen
         cisdUpT := dnRunT
+        if raidReset
+            ssBar := bar_index
     if armBs
         bsArmed := true
         bsBar   := bar_index
@@ -943,6 +946,8 @@ if barstate.isconfirmed
         bsT     := time
         cisdDn  := upRunOpen
         cisdDnT := upRunT
+        if raidReset
+            bsBar := bar_index
     if ssArmed and bar_index - ssBar > raidMax
         ssArmed := false
     if bsArmed and bar_index - bsBar > raidMax
