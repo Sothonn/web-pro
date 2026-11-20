@@ -41,6 +41,7 @@ Hover any signal label for the full entry, stop, target, DOL, R:R and the time o
 | PDH / PDL | Solid, 1 px |
 | NWOG H / L | Solid, 1 px, slightly lighter |
 | Session H / L (Asia, Lon, NYAM, NYPM, ON = overnight 18:00–09:30) | Solid, 1 px, lighter |
+| HTF FVG near edge (`15m FVG` / `1H FVG`) | Solid, 1 px, lighter |
 | ODH / ODL, OWH / OWL (older levels) | Solid, 1 px, faded |
 | Swing BSL / SSL | Dotted, 50 % (hidden by default) |
 | Swept | Dashed, faded, tag left at the sweep bar |
@@ -105,7 +106,7 @@ Positions: top / middle / bottom × left / right, plus top center and bottom cen
 | 5 · Stop, target & framework | SL / TP / minimum framework | **Yes** (unchanged) |
 | 6 · Trade limits & exits | Per-window / per-day limits, flat time | **Yes** (unchanged) |
 | 7 · Chart display | Window shading + colour, window tags, 9:30 line, raids & shifts, bias ribbon | No |
-| 8 · Liquidity levels (display) | Show levels; Daily / Weekly / Session / NWOG / Swings; line length; swept / expired history; tag size; price on tags; merge distance; tag offset | No |
+| 8 · Liquidity levels (display) | Show levels; Daily / Weekly / Session / NWOG / HTF FVG / Swings; line length; swept / expired history; tag size; price on tags; merge distance; tag offset | No |
 | 9 · Signals & trades | Trade drawings; label style (Detailed / Compact / Arrow only) and size; fill marker; live price tags; keep cancelled setups; R:R zone transparency | No |
 | 10 · Dashboard | Show / layout, position, size, theme, transparency, performance section | No |
 | 11 · Colors | Bull, Bear, Pending, FVG, Buy-side, Sell-side | No |
@@ -155,7 +156,7 @@ The redesign was checked offline. It passed the `pynescript` Pine grammar parse,
 - [ ] Each signal-label style (Detailed / Compact / Arrow only) and size renders, and hover tooltips show entry / SL / TP / R:R.
 - [ ] Level tags line up at the right edge, close tags merge (`PDH · Asia H`), and there's no duplicate tag at the live TP.
 - [ ] *Swept / expired → Remove* leaves no level history. *Keep, faded* shows dashed faded lines.
-- [ ] Each level-type toggle (Daily / Weekly / Session / NWOG / Swings) hides only its own levels, and the dashboard DOL is unaffected.
+- [ ] Each level-type toggle (Daily / Weekly / Session / NWOG / HTF FVG / Swings) hides only its own levels, and the dashboard DOL is unaffected.
 - [ ] Line length *Extend to chart edge* reproduces the original behaviour.
 - [ ] Bias ribbon on → strip at the bottom matching the dashboard bias.
 

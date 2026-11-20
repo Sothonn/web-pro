@@ -22,8 +22,8 @@ Common sequence in all 7 charts: **raid of liquidity → shift the other way (MS
 | # | Step | Rule (default) |
 |---|---|---|
 | 0 | Market / timeframe | Any symbol; defaults tuned for NQ/ES on **1m** (works 1–5m; dashboard warns otherwise). Timezone `America/New_York` (DST-aware). |
-| 1 | Liquidity map | Untaken levels: PDH/PDL + old daily H/L (5 trading days), previous session H/L (Asia 20:00–00:00, London 02:00–05:00, NY AM 09:30–12:00, NY PM 13:30–16:00, **overnight 18:00–09:30** → `ON H` / `ON L`, added at 09:30), PWH/PWL, NWOG edges, intraday swing H/L (10-bar pivots). |
-| 2 | Raid | Price trades through an untaken level (wick is enough; option: must close back inside). The level is then removed from the pool. |
+| 1 | Liquidity map | Untaken levels: PDH/PDL + old daily H/L (5 trading days), previous session H/L (Asia 20:00–00:00, London 02:00–05:00, NY AM 09:30–12:00, NY PM 13:30–16:00, **overnight 18:00–09:30** → `ON H` / `ON L`, added at 09:30), PWH/PWL, NWOG edges, **unfilled 15m FVGs** (HTF inefficiencies, at their near edge; 5 trading days, max 40), intraday swing H/L (10-bar pivots). |
+| 2 | Raid | Price trades through an untaken level (wick is enough; option: must close back inside). The level is then removed from the pool. An HTF FVG traded into is taken the same way, but arms a shift only when *HTF FVG rebalance arms a shift* is on (off by default). |
 | 3 | Bias | **Bullish** = sell-side raid followed within 60 bars by a bullish **CISD or MSS**. **Bearish** = mirror. Resets every trading day. **Hold bias until DOL** (on): the shift stores a *protected extreme* and a *narrative DOL*, and the bias is held until that DOL is traded through. While held, raids in the bias direction are delivery (they cannot arm the opposite shift); raids on the other side can only re-confirm the bias and move the protected extreme. A close beyond the protected extreme → **neutral**. From neutral, or once the DOL is reached, any raid (swing raids included) + shift sets the bias as before. |
 | 4 | DOL | **Narrative DOL**: fixed when the shift sets the bias = nearest untaken **non-swing** level in that direction (daily, weekly, session, NWOG …) that is **≥ minimum framework** from the shift close. Setup target: nearest untaken level in the trade direction ≥ minimum framework from the entry (swings count for raids, not as targets). **Manual DOL** mode: the price you type. |
 | 5 | Window | Setups only inside enabled windows. |
@@ -50,6 +50,7 @@ Common sequence in all 7 charts: **raid of liquidity → shift the other way (MS
 | Manual DOL | Bias engine option. You type a price: bias is bullish while price closes below it, bearish while above it, and the target is that price. |
 | Old daily high/low | A previous day's high/low not yet traded through (kept 5 trading days). |
 | NWOG | Gap between last week's close and the new week's open; both edges are levels. |
+| HTF FVG (inefficiency) | 3-candle FVG on the chosen higher timeframe (15m default, 60m option), read from closed HTF bars. Bearish FVG above price → buy-side target at its **bottom**; bullish FVG below price → sell-side target at its **top**. Taken once price trades through that near edge. |
 | Premium / discount | Optional filter: above / below 50% of the current trading-day range. Off. |
 | HTF order flow | Optional filter: direction of the last structure break on the HTF (previous closed bar). Off. |
 | Order block | Not used — the PDF never uses one, so it is not part of the model. |
@@ -60,7 +61,7 @@ Common sequence in all 7 charts: **raid of liquidity → shift the other way (MS
 - Bar-close simulation: if SL and TP are hit in the same bar → **SL** (conservative). The fill bar can stop out but cannot hit TP. If entry and DOL are hit in the same bar → **not filled**.
 - Fills at the limit price (no slippage, no gap improvement).
 - Daily / weekly levels follow the symbol's own trading day (NQ futures: 18:00 NY).
-- "HTF inefficiencies" as a DOL are not automated.
+- "HTF inefficiencies" = unfilled FVGs on the chosen HTF: no displacement filter, minimum size 1 tick (setting), kept 5 trading days, newest 40 kept. The PDF says "rebalance of an M15 FVG, then CISD" as part of a context together with HTF order flow and a retrace into premium, not as a stand-alone trigger, so *HTF FVG rebalance arms a shift* is an option and off by default.
 - The bias engine is a mechanical stand-in for the discretionary "where is price going next" skill the PDF stresses; use **Manual** bias, or **Manual DOL** to type the draw itself, if you want to supply that yourself.
 - Narrative DOL: the PDF does not say where the framework is measured from at the shift, so the shift bar's close is used. If no level qualifies, the bias is set but **not held** (previous behaviour) and the dashboard says "none ≥ framework at the shift".
 - "Traded through" means beyond the level by at least one tick, the same test as a raid. Reaching the DOL only releases the hold; it does not flip the bias by itself (the DOL raid can arm the opposite shift like any raid).
@@ -72,6 +73,7 @@ Common sequence in all 7 charts: **raid of liquidity → shift the other way (MS
 - All decisions run inside `if barstate.isconfirmed` → only on closed bars.
 - Pivots are used only after their right-side bars close.
 - HTF filter uses the **previous closed** HTF bar (`dir[1]` + `lookahead_on`).
+- HTF FVGs are read the same way (`[1]` + `lookahead_on`): an FVG is added on the first chart bar after its third HTF candle closes, once per HTF bar.
 - Alerts use `alert.freq_once_per_bar_close`.
 
 ## 6. Dashboard
@@ -112,3 +114,5 @@ Every change from the PDF-alignment update is a setting. The default is the PDF-
 | 1 | **Bias engine → Manual DOL** (3) + *Manual DOL price* | Optional mode | — (new mode; *Raid + shift* is still the default engine) |
 | 2 | **All 3 FVG candles must be inside the window** (4) | On — the FVG is formed within the window | Off — candle 3 inside the window is enough (candles 1–2 may precede the window open) |
 | 3 | **↳ Overnight** session `1800-0930` (2) | On — `ON H` / `ON L` added at 09:30 New York (needs *Previous session high & low*) | Off — no overnight levels |
+| 4 | **Higher-timeframe FVGs** (2) + timeframe `15` / `60` | On, 15m — unfilled HTF FVGs are DOL candidates at their near edge | Off — no HTF inefficiencies |
+| 4 | **↳ HTF FVG rebalance arms a shift** (2) | Off — see §4 | — (new option) |
