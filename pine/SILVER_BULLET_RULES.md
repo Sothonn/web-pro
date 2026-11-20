@@ -22,7 +22,7 @@ Common sequence in all 7 charts: **raid of liquidity → shift the other way (MS
 | # | Step | Rule (default) |
 |---|---|---|
 | 0 | Market / timeframe | Any symbol; defaults tuned for NQ/ES on **1m** (works 1–5m; dashboard warns otherwise). Timezone `America/New_York` (DST-aware). |
-| 1 | Liquidity map | Untaken levels: PDH/PDL + old daily H/L (5 trading days), previous session H/L (Asia 20:00–00:00, London 02:00–05:00, NY AM 09:30–12:00, NY PM 13:30–16:00), PWH/PWL, NWOG edges, intraday swing H/L (10-bar pivots). |
+| 1 | Liquidity map | Untaken levels: PDH/PDL + old daily H/L (5 trading days), previous session H/L (Asia 20:00–00:00, London 02:00–05:00, NY AM 09:30–12:00, NY PM 13:30–16:00, **overnight 18:00–09:30** → `ON H` / `ON L`, added at 09:30), PWH/PWL, NWOG edges, intraday swing H/L (10-bar pivots). |
 | 2 | Raid | Price trades through an untaken level (wick is enough; option: must close back inside). The level is then removed from the pool. |
 | 3 | Bias | **Bullish** = sell-side raid followed within 60 bars by a bullish **CISD or MSS**. **Bearish** = mirror. Resets every trading day. **Hold bias until DOL** (on): the shift stores a *protected extreme* and a *narrative DOL*, and the bias is held until that DOL is traded through. While held, raids in the bias direction are delivery (they cannot arm the opposite shift); raids on the other side can only re-confirm the bias and move the protected extreme. A close beyond the protected extreme → **neutral**. From neutral, or once the DOL is reached, any raid (swing raids included) + shift sets the bias as before. |
 | 4 | DOL | **Narrative DOL**: fixed when the shift sets the bias = nearest untaken **non-swing** level in that direction (daily, weekly, session, NWOG …) that is **≥ minimum framework** from the shift close. Setup target: nearest untaken level in the trade direction ≥ minimum framework from the entry (swings count for raids, not as targets). **Manual DOL** mode: the price you type. |
@@ -111,3 +111,4 @@ Every change from the PDF-alignment update is a setting. The default is the PDF-
 | 1 | **Hold bias until DOL** (3) | On — bias held until the narrative DOL is traded through; close beyond the protected extreme → neutral | Off — any raid + shift flips the bias at once |
 | 1 | **Bias engine → Manual DOL** (3) + *Manual DOL price* | Optional mode | — (new mode; *Raid + shift* is still the default engine) |
 | 2 | **All 3 FVG candles must be inside the window** (4) | On — the FVG is formed within the window | Off — candle 3 inside the window is enough (candles 1–2 may precede the window open) |
+| 3 | **↳ Overnight** session `1800-0930` (2) | On — `ON H` / `ON L` added at 09:30 New York (needs *Previous session high & low*) | Off — no overnight levels |

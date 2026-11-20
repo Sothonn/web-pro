@@ -49,6 +49,8 @@ sesAsia   = input.session("2000-0000", "↳ Asia", group = G_LIQ)
 sesLdn    = input.session("0200-0500", "↳ London", group = G_LIQ)
 sesNyAm   = input.session("0930-1200", "↳ NY AM", group = G_LIQ)
 sesNyPm   = input.session("1330-1600", "↳ NY PM", group = G_LIQ)
+useOn     = input.bool(true, "↳ Overnight", inline = "on", group = G_LIQ)
+sesOn     = input.session("1800-0930", "", inline = "on", group = G_LIQ, tooltip = "PDF charts use the overnight session low as a draw. Its high / low become ON H / ON L when it ends at 09:30 New York.\nOff: not tracked (previous behaviour).")
 sessKeep  = input.int(2, "↳ keep session & swing levels (trading days)", minval = 1, maxval = 10, group = G_LIQ)
 useSwing  = input.bool(true, "Intraday swing highs / lows (engineered liquidity)", group = G_LIQ)
 swLen     = input.int(10, "↳ swing strength (bars each side)", minval = 2, maxval = 50, group = G_LIQ, tooltip = "A swing is confirmed only after this many bars close on its right side (no repaint).")
@@ -60,7 +62,7 @@ M_FVG     = "Displacement FVG direction"
 M_MAN     = "Manual"
 M_MDOL    = "Manual DOL"
 biasMode  = input.string(M_AUTO, "Bias engine", options = [M_AUTO, M_FVG, M_MAN, M_MDOL], group = G_BIAS, tooltip = "Raid + shift: bias is set after liquidity is raided on one side and price shifts the other way (CISD or MSS) – the pattern in every PDF example.\nDisplacement FVG direction: any displacement FVG in the window sets direction.\nManual: you choose the bias.\nManual DOL: you type the price you expect to be drawn to; bias = the side of price it is on, TP = that price.")
-holdBias  = input.bool(true, "Hold bias until DOL", group = G_BIAS, tooltip = "On (PDF): when a shift sets the bias, the raid extreme becomes the protected extreme and the nearest untaken non-swing level in that direction (daily, weekly, session, NWOG), at least the minimum framework from the shift close, becomes the narrative DOL. Until that DOL is traded through, liquidity taken on the way is delivery: raids on that side cannot arm the opposite shift, raids on the other side can only re-confirm the bias and move the protected extreme. A close beyond the protected extreme sets the bias to neutral.\nOff: any raid + shift flips the bias at once (previous behaviour).")
+holdBias  = input.bool(true, "Hold bias until DOL", group = G_BIAS, tooltip = "On (PDF): when a shift sets the bias, the raid extreme becomes the protected extreme and the nearest untaken non-swing level in that direction (daily, weekly, session, overnight, NWOG), at least the minimum framework from the shift close, becomes the narrative DOL. Until that DOL is traded through, liquidity taken on the way is delivery: raids on that side cannot arm the opposite shift, raids on the other side can only re-confirm the bias and move the protected extreme. A close beyond the protected extreme sets the bias to neutral.\nOff: any raid + shift flips the bias at once (previous behaviour).")
 shiftType = input.string("CISD or MSS", "Shift confirmation", options = ["CISD or MSS", "CISD only", "MSS only"], group = G_BIAS, tooltip = "CISD: close beyond the open of the candle run that made the raid extreme.\nMSS: close beyond the last unbroken swing high / low.")
 mssLen    = input.int(3, "MSS swing strength (bars each side)", minval = 1, maxval = 20, group = G_BIAS)
 raidMax   = input.int(60, "Max bars from raid to shift", minval = 3, maxval = 500, group = G_BIAS, tooltip = "A raid that is not followed by a shift within this many bars is forgotten.")
@@ -301,6 +303,7 @@ var Sess         sAsia = Sess.new("Asia")
 var Sess         sLdn  = Sess.new("Lon")
 var Sess         sNyAm = Sess.new("NYAM")
 var Sess         sNyPm = Sess.new("NYPM")
+var Sess         sOn   = Sess.new("ON")
 var Trade        T     = Trade.new()
 var Stats        S     = Stats.new()
 var array<Stats> SW    = array.from(Stats.new(), Stats.new(), Stats.new())
@@ -648,6 +651,7 @@ bool inAsia = not na(time(timeframe.period, sesAsia, tz))
 bool inLdn  = not na(time(timeframe.period, sesLdn, tz))
 bool inNyAm = not na(time(timeframe.period, sesNyAm, tz))
 bool inNyPm = not na(time(timeframe.period, sesNyPm, tz))
+bool inOn   = not na(time(timeframe.period, sesOn, tz))
 t930        = time(timeframe.period, "0930-0931", tz)
 bool is930  = not na(t930) and na(t930[1])
 
@@ -756,6 +760,7 @@ if barstate.isconfirmed
     bool eL = sLdn.track(inLdn)
     bool eM = sNyAm.track(inNyAm)
     bool eP = sNyPm.track(inNyPm)
+    bool eO = sOn.track(inOn)
     if useSess
         if eA
             pushSess(sAsia)
@@ -765,6 +770,8 @@ if barstate.isconfirmed
             pushSess(sNyAm)
         if eP
             pushSess(sNyPm)
+        if eO and useOn
+            pushSess(sOn)
 
     // ── 3. Swing liquidity & structure swings (confirmed pivots only) ─────
     if useSwing and not na(swPH)

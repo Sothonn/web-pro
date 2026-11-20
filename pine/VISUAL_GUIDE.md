@@ -40,7 +40,7 @@ Hover any signal label for the full entry, stop, target, DOL, R:R and the time o
 | PWH / PWL | Solid, 2 px |
 | PDH / PDL | Solid, 1 px |
 | NWOG H / L | Solid, 1 px, slightly lighter |
-| Session H / L (Asia, Lon, NYAM, NYPM) | Solid, 1 px, lighter |
+| Session H / L (Asia, Lon, NYAM, NYPM, ON = overnight 18:00–09:30) | Solid, 1 px, lighter |
 | ODH / ODL, OWH / OWL (older levels) | Solid, 1 px, faded |
 | Swing BSL / SSL | Dotted, 50 % (hidden by default) |
 | Swept | Dashed, faded, tag left at the sweep bar |
