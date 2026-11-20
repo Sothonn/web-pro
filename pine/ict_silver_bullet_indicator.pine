@@ -108,7 +108,10 @@ minRR     = input.float(0.0, "Min reward : risk (0 = off)", minval = 0.0, step =
 A_AUTO    = "Auto"
 A_IDX     = "Index / futures (points)"
 A_FX      = "Forex (pips)"
-fwAsset   = input.string(A_AUTO, "Min framework unit", options = [A_AUTO, A_IDX, A_FX], group = G_RISK, tooltip = "PDF: minimum 10 points (40 ticks) for indices and 15 pips for forex, measured from the entry to the draw on liquidity. Auto = pips on forex symbols, points on everything else.")
+fwAsset   = input.string(A_AUTO, "Min framework unit", options = [A_AUTO, A_IDX, A_FX], group = G_RISK, tooltip = "PDF: minimum 10 points (40 ticks) for indices and 15 pips for forex as the best-case expected delivery toward the draw on liquidity (see 'Framework measured'). Auto = pips on forex symbols, points on everything else.")
+FW_FAR    = "FVG far edge → DOL · skip if inside"
+FW_ENT    = "Entry → DOL · use a farther level (legacy)"
+fwMode    = input.string(FW_FAR, "Framework measured", options = [FW_FAR, FW_ENT], group = G_RISK, tooltip = "FVG far edge (PDF: best-case expected delivery, not the entry-to-exit distance): measured from the far edge of the FVG to the setup's DOL. If the DOL is inside the framework the setup is skipped.\nEntry (legacy): measured from the entry, and levels inside the framework are passed over for the next level beyond (previous behaviour).\nWith 'Nearest liquidity' take profit the framework is checked against the DOL, not the nearer take-profit level.")
 fwPts     = input.float(10.0, "↳ indices: min points", minval = 0.0, group = G_RISK)
 fwPips    = input.float(15.0, "↳ forex: min pips", minval = 0.0, group = G_RISK)
 pipSize   = input.float(0.0, "↳ pip size (0 = auto)", minval = 0.0, group = G_RISK)
@@ -1058,6 +1061,12 @@ if barstate.isconfirmed
         // the nearest qualifying level (non-swing for the new TP modes, legacy
         // rules for the legacy / Fixed R modes)
         bool   newTp  = tpMode == T_NARR or tpMode == T_NEAR
+        // Minimum framework = best-case expected delivery: FVG far edge → DOL.
+        // Legacy: entry → DOL, and nearer levels are passed over in the search.
+        bool   fwFar  = fwMode == FW_FAR
+        float  farE   = fDir == 1 ? fBot : fTop
+        float  fwFrom = fwFar ? farE : ent
+        float  fwSrch = fwFar ? 0.0 : minFw
         float  dol    = na
         string dolTag = ""
         if biasMode == M_MDOL
@@ -1067,16 +1076,17 @@ if barstate.isconfirmed
             dol    := narrPx
             dolTag := narrTag
         else
-            [sP, sT] = findDol(fDir, ent, minFw, newTp ? false : swingDol, newTp)
+            [sP, sT] = findDol(fDir, ent, fwSrch, newTp ? false : swingDol, newTp)
             dol    := sP
             dolTag := sT
-        bool  fwOK = not na(dol) and (dol - ent) * fDir >= minFw
+        // DOL inside the framework → no setup (never a silent switch to a farther level)
+        bool  fwOK = not na(dol) and (dol - ent) * fDir > 0 and (dol - fwFrom) * fDir >= minFw
         // Take-profit level: the DOL, or (Nearest liquidity) the first untaken
         // level on the way, swings included, capped at the DOL
         float  tpLvl = dol
         string tpTag = dolTag
         if tpMode == T_NEAR and fwOK
-            [qP, qT] = findDol(fDir, ent, minFw, true, true)
+            [qP, qT] = findDol(fDir, ent, fwSrch, true, true)
             if not na(qP) and (qP - dol) * fDir < 0
                 tpLvl := qP
                 tpTag := qT
