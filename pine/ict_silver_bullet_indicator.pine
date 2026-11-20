@@ -129,6 +129,7 @@ flatM     = input.int(0, ":", minval = 0, maxval = 59, inline = "flat", group = 
 B_SL      = "Stop first (conservative)"
 B_TP      = "Target first"
 bothHit   = input.string(B_SL, "Stop & target hit in the same bar", options = [B_SL, B_TP], group = G_MGT)
+ltfFill   = input.bool(true, "Resolve the fill bar with 1-minute data (chart > 1m)", group = G_MGT, tooltip = "On a chart above 1 minute, the bar that reaches the limit order is replayed on its 1-minute bars: target first → not filled; entry first → filled, then stop and target are checked on the following 1-minute bars (entry and target, or entry and stop, in the same 1-minute bar are resolved conservatively).\nOff, on a 1-minute chart, or without 1-minute data: bar-level rule (entry and target in the same bar → not filled; the fill bar can stop out but cannot reach the target).")
 
 // ─────────────────────────────────────────────────────────────────────────────
 // INPUTS — DISPLAY (groups 7–11). Visual only: never read by the engine.
@@ -730,6 +731,12 @@ float drMid  = (drHi + drLo) / 2          // dealing-range equilibrium (na until
 bool fvgOkTf = timeframe.in_seconds(fvgTf) > timeframe.in_seconds()
 [hfDir, hfTop, hfBot, hfT, hfT1] = request.security(syminfo.tickerid, fvgTf, htfFvgSrc(), lookahead = barmerge.lookahead_on)
 
+// 1-minute bars inside the current chart bar, to resolve the fill bar when the chart is above 1m.
+// On 1m (or seconds) charts the chart's own timeframe is requested, which is always valid, and not used.
+string ltfTf = timeframe.in_seconds() > 60 ? "1" : timeframe.period
+[ltH, ltL] = request.security_lower_tf(syminfo.tickerid, ltfTf, [high, low])
+bool   ltfOn = ltfFill and timeframe.in_seconds() > 60 and ltH.size() > 0 and ltL.size() == ltH.size()
+
 // Manual DOL bias: bullish while price closes below the typed level, bearish while above
 int  mdDir   = mDolPx > 0 ? (close < mDolPx ? 1 : close > mDolPx ? -1 : 0) : 0
 
@@ -1008,22 +1015,41 @@ if barstate.isconfirmed
 
     // ── 7. Pending limit order: cancel or fill ────────────────────────────
     bool filledNow = false
+    int  fillIdx   = -1      // 1-minute bar that filled the order (fill bar resolved on 1m data)
     if T.st == 1
         if winId != T.win
             T.outBars := T.outBars + 1
         bool   touched = T.dir == 1 ? low <= T.entry : high >= T.entry
         float  tgt     = T.dir == 1 ? math.min(T.tp, T.dol) : math.max(T.tp, T.dol)
         bool   tgtHit  = T.dir == 1 ? high >= tgt : low <= tgt
+        // Chart above 1m: walk the bar's 1-minute bars to see whether the entry or
+        // the target came first (both in the same 1-minute bar → target first)
+        int    tgtIdx  = -1
+        if ltfOn and (touched or tgtHit)
+            int nL = ltH.size()
+            for k = 0 to nL - 1
+                float kh = ltH.get(k)
+                float kl = ltL.get(k)
+                if T.dir == 1 ? kh >= tgt : kl <= tgt
+                    tgtIdx := k
+                    break
+                if T.dir == 1 ? kl <= T.entry : kh >= T.entry
+                    fillIdx := k
+                    break
+        bool   ltfRes  = fillIdx >= 0 or tgtIdx >= 0
+        bool   tgtPre  = ltfRes ? tgtIdx >= 0 : tgtHit
+        bool   doFill  = ltfRes ? fillIdx >= 0 : touched
         bool   biasChg = (biasMode == M_AUTO and bias != T.dir) or (biasMode == M_MDOL and mdDir != T.dir)
         bool   biasOff = biasMode == M_AUTO and holdBias and bias == 0
-        string why     = winId != T.win and T.outBars > graceBars ? "window ended" : tgtHit ? "target reached before entry" : biasChg ? (biasOff ? "bias invalidated" : "bias changed") : ""
+        string why     = winId != T.win and T.outBars > graceBars ? "window ended" : tgtPre ? "target reached before entry" : biasChg ? (biasOff ? "bias invalidated" : "bias changed") : ""
         if why != ""
+            fillIdx := -1
             T.cancelDraw(why)
             lastEvent := "Cancelled " + sideTxt(T.dir) + " · " + why
             if alOther
                 fire(T, "cancel", close, na, why)
             T := Trade.new()
-        else if touched
+        else if doFill
             T.st        := 2
             T.fillT     := time
             T.flatT     := flatTs(time)
@@ -1038,8 +1064,24 @@ if barstate.isconfirmed
 
     // ── 8. Open trade: stop, target, time exit ───────────────────────────
     if T.st == 2
-        bool   hitSL  = T.dir == 1 ? low <= T.sl : high >= T.sl
-        bool   hitTP  = not filledNow and (T.dir == 1 ? high >= T.tp : low <= T.tp)
+        bool hitSL = false
+        bool hitTP = false
+        if filledNow and fillIdx >= 0
+            // Fill bar resolved on 1m data: stop / target on the 1-minute bars from the
+            // fill on (the fill's own 1-minute bar can stop out, not reach the target)
+            int nL2 = ltH.size()
+            for k = fillIdx to nL2 - 1
+                float kh = ltH.get(k)
+                float kl = ltL.get(k)
+                bool  ks = T.dir == 1 ? kl <= T.sl : kh >= T.sl
+                bool  kt = k > fillIdx and (T.dir == 1 ? kh >= T.tp : kl <= T.tp)
+                if ks or kt
+                    hitSL := ks and (not kt or bothHit == B_SL)
+                    hitTP := not hitSL
+                    break
+        else
+            hitSL := T.dir == 1 ? low <= T.sl : high >= T.sl
+            hitTP := not filledNow and (T.dir == 1 ? high >= T.tp : low <= T.tp)
         bool   timeUp = useFlat and time_close >= T.flatT
         string reason = ""
         float  exitPx = na

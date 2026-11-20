@@ -58,7 +58,8 @@ Common sequence in all 7 charts: **raid of liquidity → shift the other way (MS
 ## 4. Assumptions (judgement calls not in the PDF)
 
 - Stop placement, entry price inside the FVG, cancel rules, 16:00 time exit and trade limits are standard ICT choices (confirmed with you).
-- Bar-close simulation: if SL and TP are hit in the same bar → **SL** (conservative). The fill bar can stop out but cannot hit TP. If entry and DOL are hit in the same bar → **not filled**.
+- Bar-close simulation: if SL and TP are hit in the same bar → **SL** (conservative). On a **1-minute chart** (and whenever 1-minute data is missing) the fill bar can stop out but cannot hit TP, and entry + DOL in the same bar → **not filled**.
+- On charts **above 1 minute** the fill bar is replayed on its 1-minute bars (*Resolve the fill bar with 1-minute data*, on): target first → not filled; entry first → filled, then stop / target are checked on the 1-minute bars after the fill (the fill's own 1-minute bar can stop out only; stop and target in one later 1-minute bar → the *same bar* setting). Bars after the fill bar still use the bar-level rule.
 - Fills at the limit price (no slippage, no gap improvement).
 - Daily / weekly levels follow the symbol's own trading day (NQ futures: 18:00 NY).
 - "HTF inefficiencies" = unfilled FVGs on the chosen HTF: no displacement filter, minimum size 1 tick (setting), kept 5 trading days, newest 40 kept. The PDF says "rebalance of an M15 FVG, then CISD" as part of a context together with HTF order flow and a retrace into premium, not as a stand-alone trigger, so *HTF FVG rebalance arms a shift* is an option and off by default.
@@ -75,6 +76,7 @@ Common sequence in all 7 charts: **raid of liquidity → shift the other way (MS
 - Pivots are used only after their right-side bars close.
 - HTF filter and the dealing range use the **previous closed** HTF bar (`[1]` + `lookahead_on`).
 - HTF FVGs are read the same way (`[1]` + `lookahead_on`): an FVG is added on the first chart bar after its third HTF candle closes, once per HTF bar.
+- Fill-bar replay (`request.security_lower_tf`, 1-minute) reads the intrabars of the bar being confirmed only, so it is decided at that bar's close like everything else.
 - Alerts use `alert.freq_once_per_bar_close`.
 
 ## 6. Dashboard
@@ -121,3 +123,4 @@ Every change from the PDF-alignment update is a setting. The default is the PDF-
 | 6 | **Framework measured** (5) | *FVG far edge → DOL · skip if inside* | *Entry → DOL · use a farther level (legacy)* — levels inside the framework were passed over for the next one |
 | 7 | **Premium / discount filter** mode (3) | Filter stays **off** (optional); mode *Dealing range (last HTF expansion leg)* | Mode *Day range (legacy)* |
 | A | **↳ count from the latest raid extreme** (3, under *Max bars from raid to shift*) | On — the timer restarts when the raid extreme (and CISD level) re-anchors | Off — the timer counts from the first raid bar, so a re-anchored CISD could expire early |
+| B | **Resolve the fill bar with 1-minute data (chart > 1m)** (6) | On — the fill bar is replayed on 1-minute bars (no effect on a 1-minute chart) | Off — bar-level rule: fill bar can stop out but never reach the target; entry + target in one bar → not filled |
