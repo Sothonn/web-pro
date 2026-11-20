@@ -24,14 +24,14 @@ Common sequence in all 7 charts: **raid of liquidity → shift the other way (MS
 | 0 | Market / timeframe | Any symbol; defaults tuned for NQ/ES on **1m** (works 1–5m; dashboard warns otherwise). Timezone `America/New_York` (DST-aware). |
 | 1 | Liquidity map | Untaken levels: PDH/PDL + old daily H/L (5 trading days), previous session H/L (Asia 20:00–00:00, London 02:00–05:00, NY AM 09:30–12:00, NY PM 13:30–16:00), PWH/PWL, NWOG edges, intraday swing H/L (10-bar pivots). |
 | 2 | Raid | Price trades through an untaken level (wick is enough; option: must close back inside). The level is then removed from the pool. |
-| 3 | Bias | **Bullish** = sell-side raid followed within 60 bars by a bullish **CISD or MSS**. **Bearish** = mirror. Resets every trading day. |
-| 4 | DOL | Nearest untaken level in the bias direction that is **≥ minimum framework** from the entry (swings count for raids, not as targets). |
+| 3 | Bias | **Bullish** = sell-side raid followed within 60 bars by a bullish **CISD or MSS**. **Bearish** = mirror. Resets every trading day. **Hold bias until DOL** (on): the shift stores a *protected extreme* and a *narrative DOL*, and the bias is held until that DOL is traded through. While held, raids in the bias direction are delivery (they cannot arm the opposite shift); raids on the other side can only re-confirm the bias and move the protected extreme. A close beyond the protected extreme → **neutral**. From neutral, or once the DOL is reached, any raid (swing raids included) + shift sets the bias as before. |
+| 4 | DOL | **Narrative DOL**: fixed when the shift sets the bias = nearest untaken **non-swing** level in that direction (daily, weekly, session, NWOG …) that is **≥ minimum framework** from the shift close. Setup target: nearest untaken level in the trade direction ≥ minimum framework from the entry (swings count for raids, not as targets). **Manual DOL** mode: the price you type. |
 | 5 | Window | Setups only inside enabled windows. |
 | 6 | Setup | **Displacement FVG** toward the DOL, confirmed when candle 3 closes inside the window. A limit order is placed. |
 | 7 | Entry | Limit at the FVG **near edge** (first touch). Filled when a later bar trades into it. |
 | 8 | Stop loss | Beyond **FVG candle 1** (+1 tick). |
 | 9 | Take profit | The **DOL**. |
-| 10 | Cancel (before fill) | Window ends · DOL/target reached first · bias flips · newer FVG replaces it. |
+| 10 | Cancel (before fill) | Window ends · DOL/target reached first · bias flips or is invalidated · newer FVG replaces it. |
 | 11 | Exit | TP, SL, or close at **16:00 NY**. |
 | 12 | Limits | **1 filled trade per window, max 3 per day.** Cancelled setups don't count. |
 
@@ -44,6 +44,10 @@ Common sequence in all 7 charts: **raid of liquidity → shift the other way (MS
 | Raid / stop raid | Trade beyond an untaken liquidity level. |
 | CISD | Bullish: close above the **open of the first candle in the down-close run** that made the raid low (re-anchored if a lower low prints). Bearish: mirror. |
 | MSS | After a raid, first close beyond the last unbroken swing high/low (3-bar pivot). |
+| Narrative DOL | The draw the bias is aiming at, chosen once when a shift sets the bias: nearest untaken non-swing level in the bias direction, at least the minimum framework from the shift bar's close. Released when price trades through it. |
+| Protected extreme | The raid low (bullish) / raid high (bearish) behind the shift that set or last re-confirmed the bias. With the hold on, a **close** beyond it sets the bias to neutral (wicks are allowed). |
+| Re-confirmation | While the bias is held: a raid on the *other* side followed by a shift in the bias direction. It keeps the narrative DOL and moves the protected extreme to the new raid extreme. |
+| Manual DOL | Bias engine option. You type a price: bias is bullish while price closes below it, bearish while above it, and the target is that price. |
 | Old daily high/low | A previous day's high/low not yet traded through (kept 5 trading days). |
 | NWOG | Gap between last week's close and the new week's open; both edges are levels. |
 | Premium / discount | Optional filter: above / below 50% of the current trading-day range. Off. |
@@ -57,7 +61,11 @@ Common sequence in all 7 charts: **raid of liquidity → shift the other way (MS
 - Fills at the limit price (no slippage, no gap improvement).
 - Daily / weekly levels follow the symbol's own trading day (NQ futures: 18:00 NY).
 - "HTF inefficiencies" as a DOL are not automated.
-- The bias engine is a mechanical stand-in for the discretionary "where is price going next" skill the PDF stresses; use **Manual** bias if you want to supply that yourself.
+- The bias engine is a mechanical stand-in for the discretionary "where is price going next" skill the PDF stresses; use **Manual** bias, or **Manual DOL** to type the draw itself, if you want to supply that yourself.
+- Narrative DOL: the PDF does not say where the framework is measured from at the shift, so the shift bar's close is used. If no level qualifies, the bias is set but **not held** (previous behaviour) and the dashboard says "none ≥ framework at the shift".
+- "Traded through" means beyond the level by at least one tick, the same test as a raid. Reaching the DOL only releases the hold; it does not flip the bias by itself (the DOL raid can arm the opposite shift like any raid).
+- A re-confirmation keeps the narrative DOL; it does not re-pick a nearer level.
+- The hold blocks a reversal only while its DOL is untaken. A hold started earlier in the day (e.g. in the overnight) whose DOL lies beyond a later raid will treat that raid as delivery until the DOL is reached or the protected extreme is closed through.
 
 ## 5. No-repaint guarantees
 
@@ -68,7 +76,7 @@ Common sequence in all 7 charts: **raid of liquidity → shift the other way (MS
 
 ## 6. Dashboard
 
-Window (live with minutes left / next with countdown) · Bias + reason · HTF filter (when on) · current DOL · Status (waiting for window / scanning for FVG / pending limit / in trade / done) · position card while a trade is live (entry, stop, target, R:R or open P/L) · trades today · total trades (W/L) · **win rate** · **profit factor** · **net R** · net R per window · last event.
+Window (live with minutes left / next with countdown) · Bias + reason (`· held` while the hold is on) · HTF filter (when on) · **Narrative DOL** (tag, price, distance; *Manual DOL* in that mode; the nearest level when no narrative is set, with the reason in the tooltip) · **Protected** extreme (Full layout; in the DOL tooltip in Compact and in the bias tooltip in Strip) · Status (waiting for window / scanning for FVG / pending limit / in trade / done) · position card while a trade is live (entry, stop, target, R:R or open P/L) · trades today · total trades (W/L) · **win rate** · **profit factor** · **net R** · net R per window · last event.
 
 Three layouts: **Full**, **Compact** and **Strip (one row)**. The theme follows the chart automatically (or force Dark / Light). Visual language, settings and the TradingView test checklist are in `VISUAL_GUIDE.md`.
 
@@ -93,3 +101,12 @@ Example JSON (entry):
 TradingView → Pine Editor → new indicator → paste `ict_silver_bullet_indicator.pine` → Save → Add to chart. Use a 1-minute NQ/ES chart (or 1–5m on any symbol) with enough history loaded for the stats.
 
 Updating from an earlier version: remove the old copy from the chart and add it again, because inputs were regrouped and saved settings may not map across. Then re-create your alerts, since existing alerts keep running the version they were created with.
+
+## 9. PDF-alignment settings (defaults vs. previous behaviour)
+
+Every change from the PDF-alignment update is a setting. The default is the PDF-faithful value; set the right-hand column to get the previous behaviour back.
+
+| # | Setting (group) | Default (PDF) | Previous behaviour |
+|---|---|---|---|
+| 1 | **Hold bias until DOL** (3) | On — bias held until the narrative DOL is traded through; close beyond the protected extreme → neutral | Off — any raid + shift flips the bias at once |
+| 1 | **Bias engine → Manual DOL** (3) + *Manual DOL price* | Optional mode | — (new mode; *Raid + shift* is still the default engine) |

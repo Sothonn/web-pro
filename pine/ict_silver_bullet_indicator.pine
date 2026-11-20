@@ -7,8 +7,9 @@
 //  Visual guide: pine/VISUAL_GUIDE.md (visual language, settings, test checklist)
 //
 //  Sequence    : 1. liquidity raid (PDH/PDL, session H/L, swing H/L ...)
-//                2. shift the other way (CISD or MSS)            → bias
-//                3. opposite-side liquidity                       → draw on liquidity (DOL)
+//                2. shift the other way (CISD or MSS)            → bias + protected extreme
+//                3. opposite-side liquidity                       → narrative draw on liquidity (DOL);
+//                   the bias is held until the DOL is traded through or a close breaks the protected extreme
 //                4. Silver Bullet window (03-04 / 10-11 / 14-15 New York)
 //                5. displacement FVG toward the DOL               → setup (limit order)
 //                6. price rebalances the FVG                      → entry
@@ -57,13 +58,16 @@ G_BIAS    = "3 · Bias (direction)"
 M_AUTO    = "Raid + shift (CISD/MSS)"
 M_FVG     = "Displacement FVG direction"
 M_MAN     = "Manual"
-biasMode  = input.string(M_AUTO, "Bias engine", options = [M_AUTO, M_FVG, M_MAN], group = G_BIAS, tooltip = "Raid + shift: bias flips only after liquidity is raided on one side and price shifts the other way (CISD or MSS) – the pattern in every PDF example.\nDisplacement FVG direction: any displacement FVG in the window sets direction.\nManual: you choose the bias.")
+M_MDOL    = "Manual DOL"
+biasMode  = input.string(M_AUTO, "Bias engine", options = [M_AUTO, M_FVG, M_MAN, M_MDOL], group = G_BIAS, tooltip = "Raid + shift: bias is set after liquidity is raided on one side and price shifts the other way (CISD or MSS) – the pattern in every PDF example.\nDisplacement FVG direction: any displacement FVG in the window sets direction.\nManual: you choose the bias.\nManual DOL: you type the price you expect to be drawn to; bias = the side of price it is on, TP = that price.")
+holdBias  = input.bool(true, "Hold bias until DOL", group = G_BIAS, tooltip = "On (PDF): when a shift sets the bias, the raid extreme becomes the protected extreme and the nearest untaken non-swing level in that direction (daily, weekly, session, NWOG), at least the minimum framework from the shift close, becomes the narrative DOL. Until that DOL is traded through, liquidity taken on the way is delivery: raids on that side cannot arm the opposite shift, raids on the other side can only re-confirm the bias and move the protected extreme. A close beyond the protected extreme sets the bias to neutral.\nOff: any raid + shift flips the bias at once (previous behaviour).")
 shiftType = input.string("CISD or MSS", "Shift confirmation", options = ["CISD or MSS", "CISD only", "MSS only"], group = G_BIAS, tooltip = "CISD: close beyond the open of the candle run that made the raid extreme.\nMSS: close beyond the last unbroken swing high / low.")
 mssLen    = input.int(3, "MSS swing strength (bars each side)", minval = 1, maxval = 20, group = G_BIAS)
 raidMax   = input.int(60, "Max bars from raid to shift", minval = 3, maxval = 500, group = G_BIAS, tooltip = "A raid that is not followed by a shift within this many bars is forgotten.")
 raidClose = input.bool(false, "Raid must close back inside the level", group = G_BIAS, tooltip = "Off: a wick through the level is a raid. On: the raid candle must also close back on the other side.")
 resetBias = input.bool(true, "Reset bias at new trading day", group = G_BIAS)
 manualDir = input.string("Bullish", "Manual bias", options = ["Bullish", "Bearish"], group = G_BIAS, tooltip = "Used only when Bias engine = Manual.")
+mDolPx    = input.float(0.0, "Manual DOL price", minval = 0.0, group = G_BIAS, tooltip = "Used only when Bias engine = Manual DOL. Bullish while price closes below this price, bearish while it closes above, TP = this price. 0 = no bias.")
 useHtf    = input.bool(false, "HTF order-flow filter", inline = "htf", group = G_BIAS, tooltip = "Only trade in the direction of the last structure break on the higher timeframe (previous closed HTF bar, no repaint).")
 htfTf     = input.timeframe("60", "", inline = "htf", group = G_BIAS)
 usePD     = input.bool(false, "Premium / discount filter (day range)", group = G_BIAS, tooltip = "Longs only from the discount half and shorts only from the premium half of the current trading day's range.")
@@ -328,6 +332,11 @@ var float  bsHigh      = na
 var string bsName      = ""
 var float  cisdDn      = na
 var int    cisdDnT     = na
+var int    narrDir     = 0       // direction of the narrative DOL (0 = none / released)
+var float  narrPx      = na      // narrative DOL price, fixed when the shift sets the bias
+var string narrTag     = ""
+var string narrNote    = ""      // why there is no narrative DOL (reached / none found)
+var float  protPx      = na      // protected extreme: raid low (bullish) / raid high (bearish)
 
 var int    lastDir     = 0
 var float  dnRunOpen   = na
@@ -448,8 +457,9 @@ addLevel(float px, bool isHi, string tag, int kind, int fromT) =>
             lb := l2
         pool.push(Liq.new(px, isHi, tag, kind, bar_index, dayNum, ln, lb))
 
-// Nearest untaken level in direction `dir`, at least `minDist` away from `fromPx`
-findDol(int dir, float fromPx, float minDist) =>
+// Nearest untaken level in direction `dir`, at least `minDist` away from `fromPx`.
+// withSw: swing levels count · sideOnly: only buy-side levels for dir 1, sell-side for dir -1
+findDol(int dir, float fromPx, float minDist, bool withSw, bool sideOnly) =>
     float  best = na
     string tag  = ""
     int    n    = pool.size()
@@ -457,7 +467,7 @@ findDol(int dir, float fromPx, float minDist) =>
         for i = 0 to n - 1
             Liq   lv   = pool.get(i)
             float dist = (lv.price - fromPx) * dir
-            if (lv.kind != K_SW or swingDol) and dist > 0 and dist >= minDist
+            if (lv.kind != K_SW or withSw) and (not sideOnly or lv.isHigh == (dir == 1)) and dist > 0 and dist >= minDist
                 if na(best) or dist < (best - fromPx) * dir
                     best := lv.price
                     tag  := lv.tag
@@ -513,7 +523,7 @@ tradeTip(Trade t, string state) =>
     float rr = (t.tp - t.entry) * t.dir / t.risk
     "Silver Bullet " + winName(t.win) + " · " + sideTxt(t.dir) + "\n" + state + "\n\nEntry " + fp(t.entry) + "\nStop " + fp(t.sl) + "\nTarget " + fp(t.tp) + "\nDOL " + t.dolTag + " " + fp(t.dol) + "\nR:R " + str.tostring(rr, "0.00")
 
-shortWhy(string why) => why == "window ended" ? "window ended" : why == "target reached before entry" ? "DOL hit first" : why == "bias changed" ? "bias flip" : why == "replaced by newer FVG" ? "replaced" : why
+shortWhy(string why) => why == "window ended" ? "window ended" : why == "target reached before entry" ? "DOL hit first" : why == "bias changed" ? "bias flip" : why == "bias invalidated" ? "bias void" : why == "replaced by newer FVG" ? "replaced" : why
 
 method extendTo(Trade t, int x) =>
     if not na(t.bxFvg)
@@ -660,6 +670,9 @@ bool  bearFvg = high < low[2] and math.round((low[2] - high) / tick) >= minFvgTk
 bool htfOkTf = timeframe.in_seconds(htfTf) > timeframe.in_seconds()
 int  htfDir  = request.security(syminfo.tickerid, htfTf, htfStruct(), lookahead = barmerge.lookahead_on)
 
+// Manual DOL bias: bullish while price closes below the typed level, bearish while above
+int  mdDir   = mDolPx > 0 ? (close < mDolPx ? 1 : close > mDolPx ? -1 : 0) : 0
+
 // Alert flags for alertcondition()
 bool evSetup = false
 bool evEntry = false
@@ -677,10 +690,15 @@ if barstate.isconfirmed
         dayNum      += 1
         tradesToday := 0
         if resetBias
-            bias    := 0
-            biasWhy := ""
-            ssArmed := false
-            bsArmed := false
+            bias     := 0
+            biasWhy  := ""
+            ssArmed  := false
+            bsArmed  := false
+            narrDir  := 0
+            narrPx   := na
+            narrTag  := ""
+            narrNote := ""
+            protPx   := na
         if useDaily and not na(dHi)
             for lv in pool
                 if lv.kind == K_DAY
@@ -802,7 +820,32 @@ if barstate.isconfirmed
                 pool.remove(i)
 
     // ── 6. Bias engine: raid → CISD / MSS the other way ───────────────────
-    if ssRaid
+    // 6a. Narrative DOL traded through → the hold is released (bias stays; the
+    //     raid → shift logic below decides what happens next). Hold on: a close
+    //     beyond the protected extreme invalidates the bias → neutral.
+    if narrDir != 0
+        bool dolHit = narrDir == 1 ? high > narrPx : low < narrPx
+        bool broken = holdBias and not na(protPx) and (narrDir == 1 ? close < protPx : close > protPx)
+        if broken
+            biasWhy  := "Invalidated · close " + (narrDir == 1 ? "below" : "above") + " protected " + fp(protPx) + " (" + fmtT(time) + ")"
+            bias     := 0
+            protPx   := na
+            narrNote := ""
+        else if dolHit
+            narrNote := narrTag + " " + fp(narrPx) + " reached (" + fmtT(time) + ")"
+        if broken or dolHit
+            narrDir := 0
+            narrPx  := na
+            narrTag := ""
+
+    // 6b. While the bias is held, liquidity taken on the way to the DOL is
+    //     delivery: those raids cannot arm the opposite shift. Raids on the
+    //     other side still arm the same-direction shift (re-confirmation only).
+    bool holdUp = holdBias and narrDir == 1
+    bool holdDn = holdBias and narrDir == -1
+    bool armSs  = ssRaid and not holdDn
+    bool armBs  = bsRaid and not holdUp
+    if armSs
         ssArmed := true
         ssBar   := bar_index
         ssT     := time
@@ -815,7 +858,7 @@ if barstate.isconfirmed
         ssT     := time
         cisdUp  := dnRunOpen
         cisdUpT := dnRunT
-    if bsRaid
+    if armBs
         bsArmed := true
         bsBar   := bar_index
         bsT     := time
@@ -847,18 +890,37 @@ if barstate.isconfirmed
         else
             upShift := false
 
+    // A shift sets (or, while held, re-confirms) the bias. A new bias stores the
+    // protected extreme and the narrative DOL; a re-confirmation keeps the DOL
+    // and only moves the protected extreme to the new raid extreme.
     if upShift
+        bool reUp = holdUp
         bias    := 1
         biasT   := time
-        biasWhy := (cisdBull ? "CISD" : "MSS") + " after " + ssName + " raid (" + str.format_time(time, "HH:mm", tz) + ")"
-        drawShift(1, cisdBull, ssT, ssLow, ssName, cisdBull ? cisdUpT : msHiT, cisdBull ? cisdUp : msHi, biasWhy)
+        protPx  := ssLow
+        if not reUp
+            [nuP, nuT] = findDol(1, close, minFw, false, true)
+            narrDir  := na(nuP) ? 0 : 1
+            narrPx   := nuP
+            narrTag  := nuT
+            narrNote := na(nuP) ? "none ≥ framework at the shift" : ""
+        biasWhy := (cisdBull ? "CISD" : "MSS") + " after " + ssName + " raid (" + str.format_time(time, "HH:mm", tz) + ")" + (reUp ? " · re-confirmed" : "")
+        drawShift(1, cisdBull, ssT, ssLow, ssName, cisdBull ? cisdUpT : msHiT, cisdBull ? cisdUp : msHi, biasWhy + "\nNarrative DOL: " + (narrDir == 1 ? narrTag + " " + fp(narrPx) : narrNote) + "\nProtected: " + fp(protPx))
         ssArmed := false
         bsArmed := false
     if dnShift
+        bool reDn = holdDn
         bias    := -1
         biasT   := time
-        biasWhy := (cisdBear ? "CISD" : "MSS") + " after " + bsName + " raid (" + str.format_time(time, "HH:mm", tz) + ")"
-        drawShift(-1, cisdBear, bsT, bsHigh, bsName, cisdBear ? cisdDnT : msLoT, cisdBear ? cisdDn : msLo, biasWhy)
+        protPx  := bsHigh
+        if not reDn
+            [ndP, ndT] = findDol(-1, close, minFw, false, true)
+            narrDir  := na(ndP) ? 0 : -1
+            narrPx   := ndP
+            narrTag  := ndT
+            narrNote := na(ndP) ? "none ≥ framework at the shift" : ""
+        biasWhy := (cisdBear ? "CISD" : "MSS") + " after " + bsName + " raid (" + str.format_time(time, "HH:mm", tz) + ")" + (reDn ? " · re-confirmed" : "")
+        drawShift(-1, cisdBear, bsT, bsHigh, bsName, cisdBear ? cisdDnT : msLoT, cisdBear ? cisdDn : msLo, biasWhy + "\nNarrative DOL: " + (narrDir == -1 ? narrTag + " " + fp(narrPx) : narrNote) + "\nProtected: " + fp(protPx))
         ssArmed := false
         bsArmed := false
 
@@ -875,7 +937,9 @@ if barstate.isconfirmed
         bool   touched = T.dir == 1 ? low <= T.entry : high >= T.entry
         float  tgt     = T.dir == 1 ? math.min(T.tp, T.dol) : math.max(T.tp, T.dol)
         bool   tgtHit  = T.dir == 1 ? high >= tgt : low <= tgt
-        string why     = winId != T.win and T.outBars > graceBars ? "window ended" : tgtHit ? "target reached before entry" : biasMode == M_AUTO and bias != T.dir ? "bias changed" : ""
+        bool   biasChg = (biasMode == M_AUTO and bias != T.dir) or (biasMode == M_MDOL and mdDir != T.dir)
+        bool   biasOff = biasMode == M_AUTO and holdBias and bias == 0
+        string why     = winId != T.win and T.outBars > graceBars ? "window ended" : tgtHit ? "target reached before entry" : biasChg ? (biasOff ? "bias invalidated" : "bias changed") : ""
         if why != ""
             T.cancelDraw(why)
             lastEvent := "Cancelled " + sideTxt(T.dir) + " · " + why
@@ -931,7 +995,7 @@ if barstate.isconfirmed
 
     // ── 9. New Silver Bullet setup: displacement FVG toward the DOL ─────
     int  fDir    = bullFvg ? 1 : bearFvg ? -1 : 0
-    int  wantDir = biasMode == M_AUTO ? bias : biasMode == M_MAN ? (manualDir == "Bullish" ? 1 : -1) : fDir
+    int  wantDir = biasMode == M_AUTO ? bias : biasMode == M_MAN ? (manualDir == "Bullish" ? 1 : -1) : biasMode == M_MDOL ? mdDir : fDir
     bool inWinOK = winId != 0 and (not fvgAll3 or all3In)
     bool htfPass = not useHtf or not htfOkTf or nz(htfDir) == fDir
     bool canSet  = T.st == 0 or (T.st == 1 and replaceFvg)
@@ -942,9 +1006,19 @@ if barstate.isconfirmed
         float buf  = slBufTk * tick
         float sl   = slMode == S_C1 ? (fDir == 1 ? low[2] - buf : high[2] + buf) : slMode == S_SWING ? (fDir == 1 ? loN - buf : hiN + buf) : (fDir == 1 ? fBot - buf : fTop + buf)
         float risk = (ent - sl) * fDir
-        [dol, dolTag] = findDol(fDir, ent, minFw)
+        // Draw on liquidity: the typed price (Manual DOL) or the nearest qualifying level
+        float  dol    = na
+        string dolTag = ""
+        if biasMode == M_MDOL
+            dol    := mDolPx
+            dolTag := "Manual DOL"
+        else
+            [sP, sT] = findDol(fDir, ent, minFw, swingDol, false)
+            dol    := sP
+            dolTag := sT
+        bool  fwOK = not na(dol) and (dol - ent) * fDir >= minFw
         float tp   = na
-        if not na(dol)
+        if fwOK
             tp := tpMode == T_DOL ? dol - fDir * tpOffTk * tick : math.round_to_mintick(ent + fDir * tpR * risk)
         float rr   = risk > 0 and not na(tp) ? (tp - ent) * fDir / risk : na
         float mid  = (dHi + dLo) / 2
@@ -981,11 +1055,13 @@ if barstate.isconfirmed
 // ─────────────────────────────────────────────────────────────────────────────
 // PLOTS
 // ─────────────────────────────────────────────────────────────────────────────
-int dirNow = biasMode == M_AUTO ? bias : biasMode == M_MAN ? (manualDir == "Bullish" ? 1 : -1) : 0
+int dirNow = biasMode == M_AUTO ? bias : biasMode == M_MAN ? (manualDir == "Bullish" ? 1 : -1) : biasMode == M_MDOL ? mdDir : 0
 
 bgcolor(showWin and winId != 0 ? cWin : na, title = "Silver Bullet window")
 plotshape(showRibbon, "Bias ribbon", shape.square, location.bottom, dirNow == 1 ? color.new(cBull, 25) : dirNow == -1 ? color.new(cBear, 25) : color.new(C_NEU, 70), size = size.tiny, display = display.pane)
 plot(bias, "Bias (1 bull / -1 bear)", display = display.data_window)
+plot(narrDir != 0 ? narrPx : na, "Narrative DOL", display = display.data_window)
+plot(protPx, "Protected extreme", display = display.data_window)
 plot(T.st > 0 ? T.entry : na, "Entry", display = display.data_window)
 plot(T.st > 0 ? T.sl : na, "Stop", display = display.data_window)
 plot(T.st > 0 ? T.tp : na, "Target", display = display.data_window)
@@ -1067,7 +1143,7 @@ tblPos = switch dashPos
     "Bottom left"   => position.bottom_left
     => position.top_right
 
-var table dash = table.new(tblPos, 6, 24, bgcolor = pBg, frame_color = pLine, frame_width = 1, border_width = 0)
+var table dash = table.new(tblPos, 6, 28, bgcolor = pBg, frame_color = pLine, frame_width = 1, border_width = 0)
 
 // Header row: title + instrument. Returns the next row.
 dHead(int r, string a, string b) =>
@@ -1120,8 +1196,8 @@ nextWindow() =>
     [best, bestD]
 
 if barstate.islast and showDash
-    table.clear(dash, 0, 0, 5, 23)
-    int curDir = biasMode == M_AUTO ? bias : biasMode == M_MAN ? (manualDir == "Bullish" ? 1 : -1) : 0
+    table.clear(dash, 0, 0, 5, 27)
+    int curDir = biasMode == M_AUTO ? bias : biasMode == M_MAN ? (manualDir == "Bullish" ? 1 : -1) : biasMode == M_MDOL ? mdDir : 0
 
     // ── Window ──
     string wSes          = winId == 1 ? sesLon : winId == 2 ? sesAM : sesPM
@@ -1135,23 +1211,41 @@ if barstate.islast and showDash
     // ── Bias ──
     string sBias  = biasMode == M_FVG ? "◆ FVG-LED" : curDir == 1 ? "▲ BULLISH" : curDir == -1 ? "▼ BEARISH" : "◆ NEUTRAL"
     string sBiasS = biasMode == M_FVG ? "◆ FVG" : curDir == 1 ? "▲ BULL" : curDir == -1 ? "▼ BEAR" : "◆ NEUTRAL"
-    string sWhy   = biasMode == M_FVG ? "follows each displacement FVG" : biasMode == M_MAN ? "manual bias" : bias != 0 ? biasWhy : ssArmed ? ssName + " raided · awaiting ▲ shift" : bsArmed ? bsName + " raided · awaiting ▼ shift" : "awaiting raid + shift"
+    bool   heldNow = biasMode == M_AUTO and holdBias and narrDir != 0 and narrDir == bias
+    string sWhy   = biasMode == M_FVG ? "follows each displacement FVG" : biasMode == M_MAN ? "manual bias" : biasMode == M_MDOL ? (mDolPx > 0 ? "side of the Manual DOL " + fp(mDolPx) : "type a Manual DOL price") : bias != 0 ? biasWhy + (heldNow ? " · held" : "") : ssArmed ? ssName + " raided · awaiting ▲ shift" : bsArmed ? bsName + " raided · awaiting ▼ shift" : biasWhy != "" ? biasWhy : "awaiting raid + shift"
     color  cBiasT = curDir == 1 ? inkUi(cBull) : curDir == -1 ? inkUi(cBear) : pMuted
 
     // ── HTF filter ──
     string sHtf = not htfOkTf ? "TF must be > chart" : nz(htfDir) == 1 ? "▲ Bullish (" + htfTf + ")" : nz(htfDir) == -1 ? "▼ Bearish (" + htfTf + ")" : "Undefined (" + htfTf + ")"
     color  cHtf = not htfOkTf ? inkUi(cPend) : nz(htfDir) == 1 ? inkUi(cBull) : nz(htfDir) == -1 ? inkUi(cBear) : pMuted
 
-    // ── Draw on liquidity ──
+    // ── Draw on liquidity · narrative DOL · protected extreme ──
+    string sDolK = "Draw on liq."
     string sDol  = "—"
     string sDolS = "—"
-    if T.st > 0
+    string tDol  = "Nearest untaken liquidity in the bias direction, at least the minimum framework away"
+    if biasMode == M_MDOL
+        sDolK := "Manual DOL"
+        sDol  := mDolPx > 0 ? fp(mDolPx) + " · " + str.tostring(math.abs(mDolPx - close), format.mintick) + " away" : "not set"
+        sDolS := mDolPx > 0 ? fp(mDolPx) : "not set"
+        tDol  := "Typed DOL price: bias = the side of price it is on, TP = this price"
+    else if biasMode == M_AUTO and narrDir != 0
+        sDolK := "Narrative DOL"
+        sDol  := narrTag + " " + fp(narrPx) + " · " + str.tostring(math.abs(narrPx - close), format.mintick) + " away" + (holdBias ? " · held" : "")
+        sDolS := narrTag + " " + fp(narrPx)
+        tDol  := "Set when the shift confirmed the bias: nearest untaken non-swing level in that direction, at least the minimum framework from the shift close." + (holdBias ? " The bias is held until it is traded through." : "")
+    else if T.st > 0
         sDol  := T.dolTag + " " + fp(T.dol)
         sDolS := sDol
+        tDol  := "Draw on liquidity of the live order / trade"
     else if curDir != 0
-        [dp, dt] = findDol(curDir, close, minFw)
+        [dp, dt] = findDol(curDir, close, minFw, swingDol, false)
         sDol  := na(dp) ? "None ≥ " + str.tostring(minFw, format.mintick) + " away" : dt + " " + fp(dp) + " · " + str.tostring(math.abs(dp - close), format.mintick) + " away"
         sDolS := na(dp) ? "None in range" : dt + " " + fp(dp)
+        if biasMode == M_AUTO and narrNote != ""
+            tDol := "Narrative DOL: " + narrNote + " · showing the nearest level instead"
+    string sProt = biasMode == M_AUTO and not na(protPx) ? fp(protPx) + (bias == 1 ? " · raid low" : bias == -1 ? " · raid high" : "") + (heldNow ? "" : " · not held") : ""
+    string tProt = "Protected extreme: the raid extreme behind the shift." + (holdBias ? " A close beyond it sets the bias to neutral while the bias is held." : " Information only (hold off).")
 
     // ── Status ──
     string sSt  = ""
@@ -1169,7 +1263,7 @@ if barstate.islast and showDash
         sSt := "Done for today · max trades"
     else if winId != 0 and tradesWin >= maxPerWin
         sSt := "Window complete · max trades"
-    else if winId != 0 and biasMode == M_AUTO and bias == 0
+    else if winId != 0 and (biasMode == M_AUTO or biasMode == M_MDOL) and curDir == 0
         sSt := "In window · no bias yet"
     else if winId != 0
         sSt := "Scanning for " + (curDir == 1 ? "bullish " : curDir == -1 ? "bearish " : "") + "FVG"
@@ -1192,7 +1286,7 @@ if barstate.islast and showDash
     if dashLayout == L_STRIP
         dCell(0, "◆ SB", pText, pHead, true, "ICT Silver Bullet · " + syminfo.ticker + " · " + timeframe.period)
         dCell(1, sWinStrip, cWinTxt, na, winId != 0, tWin)
-        dCell(2, sBiasS, cBiasT, na, true, sWhy)
+        dCell(2, sBiasS, cBiasT, na, true, sWhy + (sDolS != "—" ? "\n" + sDolK + ": " + sDol : "") + (sProt != "" ? "\nProtected: " + sProt : ""))
         dCell(3, sSt + (T.st > 0 ? " @ " + fp(T.entry) : ""), stTxt, stBg, pill, tSt)
         dCell(4, fr(S.net), cNet, na, true, "Net R · " + str.tostring(S.n) + " trades · win rate " + sWr + " · PF " + sPf)
         if sWarn != ""
@@ -1206,9 +1300,11 @@ if barstate.islast and showDash
             r := dSub(r, sWhy)
             if useHtf
                 r := dRow(r, "HTF filter", sHtf, cHtf, false, na, "Direction of the last structure break on " + htfTf + " (previous closed bar)")
-            r := dRow(r, "Draw on liq.", sDol, pText, false, na, "Nearest untaken liquidity in the bias direction, at least the minimum framework away")
+            r := dRow(r, sDolK, sDol, pText, false, na, tDol)
+            if sProt != ""
+                r := dRow(r, "Protected", sProt, pText, false, na, tProt)
         else
-            r := dRow(r, "DOL", sDolS, pText, false, na, sDol)
+            r := dRow(r, "DOL", sDolS, pText, false, na, sDol + (sProt != "" ? " · protected " + sProt : ""))
         r := dRow(r, "Status", sSt + (dashLayout == L_COMPACT and T.st > 0 ? " @ " + fp(T.entry) : ""), stTxt, pill, stBg, tSt)
         if dashLayout == L_FULL
             // Position card — only while an order or trade is live
