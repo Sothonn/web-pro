@@ -51,7 +51,7 @@ Common sequence in all 7 charts: **raid of liquidity → shift the other way (MS
 | Old daily high/low | A previous day's high/low not yet traded through (kept 5 trading days). |
 | NWOG | Gap between last week's close and the new week's open; both edges are levels. |
 | HTF FVG (inefficiency) | 3-candle FVG on the chosen higher timeframe (15m default, 60m option), read from closed HTF bars. Bearish FVG above price → buy-side target at its **bottom**; bullish FVG below price → sell-side target at its **top**. Taken once price trades through that near edge. |
-| Premium / discount | Optional filter: above / below 50% of the current trading-day range. Off. |
+| Premium / discount | Optional filter (off): longs only with the entry at or below the 0.5 (discount), shorts at or above it (premium). **Dealing range** (default mode, PDF "0.5 of last expansion leg"): the last expansion leg on the HTF timeframe — after a bullish structure break, last swing low → highest high since; after a bearish break, last swing high → lowest low since (2-bar HTF pivots, closed HTF bars). Legacy mode: the current trading-day range. |
 | HTF order flow | Optional filter: direction of the last structure break on the HTF (previous closed bar). Off. |
 | Order block | Not used — the PDF never uses one, so it is not part of the model. |
 
@@ -73,13 +73,13 @@ Common sequence in all 7 charts: **raid of liquidity → shift the other way (MS
 
 - All decisions run inside `if barstate.isconfirmed` → only on closed bars.
 - Pivots are used only after their right-side bars close.
-- HTF filter uses the **previous closed** HTF bar (`dir[1]` + `lookahead_on`).
+- HTF filter and the dealing range use the **previous closed** HTF bar (`[1]` + `lookahead_on`).
 - HTF FVGs are read the same way (`[1]` + `lookahead_on`): an FVG is added on the first chart bar after its third HTF candle closes, once per HTF bar.
 - Alerts use `alert.freq_once_per_bar_close`.
 
 ## 6. Dashboard
 
-Window (live with minutes left / next with countdown) · Bias + reason (`· held` while the hold is on) · HTF filter (when on) · **Narrative DOL** (tag, price, distance; *Manual DOL* in that mode; the nearest level when no narrative is set, with the reason in the tooltip) · **Protected** extreme (Full layout; in the DOL tooltip in Compact and in the bias tooltip in Strip) · Status (waiting for window / scanning for FVG / pending limit / in trade / done) · position card while a trade is live (entry, stop, target, R:R or open P/L) · trades today · total trades (W/L) · **win rate** · **profit factor** · **net R** · net R per window · last event.
+Window (live with minutes left / next with countdown) · Bias + reason (`· held` while the hold is on) · HTF filter (when on) · P / D equilibrium and side (when the filter is on) · **Narrative DOL** (tag, price, distance; *Manual DOL* in that mode; the nearest level when no narrative is set, with the reason in the tooltip) · **Protected** extreme (Full layout; in the DOL tooltip in Compact and in the bias tooltip in Strip) · Status (waiting for window / scanning for FVG / pending limit / in trade / done) · position card while a trade is live (entry, stop, target, R:R or open P/L) · trades today · total trades (W/L) · **win rate** · **profit factor** · **net R** · net R per window · last event.
 
 Three layouts: **Full**, **Compact** and **Strip (one row)**. The theme follows the chart automatically (or force Dark / Light). Visual language, settings and the TradingView test checklist are in `VISUAL_GUIDE.md`.
 
@@ -119,3 +119,4 @@ Every change from the PDF-alignment update is a setting. The default is the PDF-
 | 4 | **↳ HTF FVG rebalance arms a shift** (2) | Off — see §4 | — (new option) |
 | 5 | **Take profit** (5) | *Narrative DOL* (option: *Nearest liquidity incl. swings, capped at narrative DOL*) | *Nearest level ≥ framework (legacy)* — nearest non-swing level ≥ framework from the entry; swings only with *swings may also be the DOL target* |
 | 6 | **Framework measured** (5) | *FVG far edge → DOL · skip if inside* | *Entry → DOL · use a farther level (legacy)* — levels inside the framework were passed over for the next one |
+| 7 | **Premium / discount filter** mode (3) | Filter stays **off** (optional); mode *Dealing range (last HTF expansion leg)* | Mode *Day range (legacy)* |

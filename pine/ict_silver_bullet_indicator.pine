@@ -75,9 +75,12 @@ raidClose = input.bool(false, "Raid must close back inside the level", group = G
 resetBias = input.bool(true, "Reset bias at new trading day", group = G_BIAS)
 manualDir = input.string("Bullish", "Manual bias", options = ["Bullish", "Bearish"], group = G_BIAS, tooltip = "Used only when Bias engine = Manual.")
 mDolPx    = input.float(0.0, "Manual DOL price", minval = 0.0, group = G_BIAS, tooltip = "Used only when Bias engine = Manual DOL. Bullish while price closes below this price, bearish while it closes above, TP = this price. 0 = no bias.")
-useHtf    = input.bool(false, "HTF order-flow filter", inline = "htf", group = G_BIAS, tooltip = "Only trade in the direction of the last structure break on the higher timeframe (previous closed HTF bar, no repaint).")
+useHtf    = input.bool(false, "HTF order-flow filter", inline = "htf", group = G_BIAS, tooltip = "Only trade in the direction of the last structure break on the higher timeframe (previous closed HTF bar, no repaint). This timeframe also defines the dealing range of the premium / discount filter.")
 htfTf     = input.timeframe("60", "", inline = "htf", group = G_BIAS)
-usePD     = input.bool(false, "Premium / discount filter (day range)", group = G_BIAS, tooltip = "Longs only from the discount half and shorts only from the premium half of the current trading day's range.")
+PD_DR     = "Dealing range (last HTF expansion leg)"
+PD_DAY    = "Day range (legacy)"
+usePD     = input.bool(false, "Premium / discount filter", inline = "pd", group = G_BIAS, tooltip = "Optional. Longs only from discount (entry at or below 0.5), shorts only from premium (entry at or above 0.5).\nDealing range (PDF: retrace into premium of the dealing range, 0.5 of the last expansion leg): the last expansion leg on the HTF timeframe above, from closed HTF bars only. After a bullish structure break: last swing low → highest high since. After a bearish break: last swing high → lowest low since.\nDay range (legacy): the current trading day's high-low range.")
+pdMode    = input.string(PD_DR, "", options = [PD_DR, PD_DAY], inline = "pd", group = G_BIAS)
 
 G_SET      = "4 · FVG setup & entry"
 dispMult   = input.float(1.0, "Displacement: middle candle body ≥ × ATR(14)", minval = 0.0, step = 0.1, group = G_SET, tooltip = "ATR is read before the displacement candle, so the move itself does not inflate it.")
@@ -638,24 +641,41 @@ fire(Trade t, string ev, float px, float r, string note) =>
         m += (na(r) ? "" : " · " + fr(r)) + (note == "" ? "" : " · " + note)
     alert(m, alert.freq_once_per_bar_close)
 
-// HTF structure direction of the previous CLOSED HTF bar (no repaint)
+// HTF order flow and dealing range of the previous CLOSED HTF bar (no repaint):
+// [direction of the last structure break, last expansion leg high, leg low].
+// The leg starts at the break: bullish = last swing low → highest high since,
+// bearish = last swing high → lowest low since.
 htfStruct() =>
     float ph = ta.pivothigh(high, 2, 2)
     float pl = ta.pivotlow(low, 2, 2)
-    var float hiLvl = na
-    var float loLvl = na
-    var int   dir   = 0
+    var float hiLvl  = na
+    var float loLvl  = na
+    var int   dir    = 0
+    var float lastPH = na
+    var float lastPL = na
+    var float legHi  = na
+    var float legLo  = na
     if not na(ph)
-        hiLvl := ph
+        hiLvl  := ph
+        lastPH := ph
     if not na(pl)
-        loLvl := pl
+        loLvl  := pl
+        lastPL := pl
     if not na(hiLvl) and close > hiLvl
         dir   := 1
         hiLvl := na
+        legLo := nz(lastPL, low)
+        legHi := high
     if not na(loLvl) and close < loLvl
         dir   := -1
         loLvl := na
-    dir[1]
+        legHi := nz(lastPH, high)
+        legLo := low
+    if dir == 1 and not na(legHi)
+        legHi := math.max(legHi, high)
+    if dir == -1 and not na(legLo)
+        legLo := math.min(legLo, low)
+    [dir[1], legHi[1], legLo[1]]
 
 // FVG completed by the previous CLOSED bar of the requested timeframe (no repaint):
 // [direction (1 bull / -1 bear / 0), top, bottom, open time of that bar, open time of its candle 1]
@@ -702,7 +722,8 @@ bool  bullFvg = low > high[2] and math.round((low - high[2]) / tick) >= minFvgTk
 bool  bearFvg = high < low[2] and math.round((low[2] - high) / tick) >= minFvgTk and body1 < 0 and -body1 >= dispMult * nz(atr14[2])
 
 bool htfOkTf = timeframe.in_seconds(htfTf) > timeframe.in_seconds()
-int  htfDir  = request.security(syminfo.tickerid, htfTf, htfStruct(), lookahead = barmerge.lookahead_on)
+[htfDir, drHi, drLo] = request.security(syminfo.tickerid, htfTf, htfStruct(), lookahead = barmerge.lookahead_on)
+float drMid  = (drHi + drLo) / 2          // dealing-range equilibrium (na until the first HTF break)
 
 // Higher-timeframe FVGs: values of the previous closed HTF bar (lookahead_on + [1] → no repaint)
 bool fvgOkTf = timeframe.in_seconds(fvgTf) > timeframe.in_seconds()
@@ -1094,8 +1115,10 @@ if barstate.isconfirmed
         if fwOK
             tp := tpMode == T_R ? math.round_to_mintick(ent + fDir * tpR * risk) : tpLvl - fDir * tpOffTk * tick
         float rr   = risk > 0 and not na(tp) ? (tp - ent) * fDir / risk : na
-        float mid  = (dHi + dLo) / 2
-        bool  pdOK = not usePD or (fDir == 1 ? ent <= mid : ent >= mid)
+        // Premium / discount (optional): dealing range = last HTF expansion leg, or the day range (legacy)
+        bool  pdDay = pdMode == PD_DAY
+        float mid   = pdDay ? (dHi + dLo) / 2 : drMid
+        bool  pdOK  = not usePD or (not pdDay and not htfOkTf) or (not na(mid) and (fDir == 1 ? ent <= mid : ent >= mid))
         if risk > 0 and not na(rr) and rr > 0 and rr >= minRR and pdOK
             if T.st == 1
                 T.cancelDraw("replaced by newer FVG")
@@ -1296,6 +1319,11 @@ if barstate.islast and showDash
     string sHtf = not htfOkTf ? "TF must be > chart" : nz(htfDir) == 1 ? "▲ Bullish (" + htfTf + ")" : nz(htfDir) == -1 ? "▼ Bearish (" + htfTf + ")" : "Undefined (" + htfTf + ")"
     color  cHtf = not htfOkTf ? inkUi(cPend) : nz(htfDir) == 1 ? inkUi(cBull) : nz(htfDir) == -1 ? inkUi(cBear) : pMuted
 
+    // ── Premium / discount ──
+    float  pdMid = pdMode == PD_DAY ? (dHi + dLo) / 2 : drMid
+    string sPd   = pdMode == PD_DR and not htfOkTf ? "TF must be > chart" : na(pdMid) ? "Undefined (" + htfTf + ")" : "EQ " + fp(pdMid) + " · " + (close > pdMid ? "premium" : close < pdMid ? "discount" : "at EQ") + (pdMode == PD_DAY ? " (day)" : " (" + htfTf + " leg)")
+    string tPd   = pdMode == PD_DAY ? "Equilibrium of the trading-day range" : "Equilibrium (0.5) of the last expansion leg on " + htfTf + (na(drHi) ? "" : ": " + fp(drLo) + " – " + fp(drHi)) + " (previous closed bar)"
+
     // ── Draw on liquidity · narrative DOL · protected extreme ──
     string sDolK = "Draw on liq."
     string sDol  = "—"
@@ -1378,6 +1406,8 @@ if barstate.islast and showDash
             r := dSub(r, sWhy)
             if useHtf
                 r := dRow(r, "HTF filter", sHtf, cHtf, false, na, "Direction of the last structure break on " + htfTf + " (previous closed bar)")
+            if usePD
+                r := dRow(r, "P / D", sPd, pText, false, na, tPd + ". Longs at or below, shorts at or above (entry price).")
             r := dRow(r, sDolK, sDol, pText, false, na, tDol)
             if sProt != ""
                 r := dRow(r, "Protected", sProt, pText, false, na, tProt)
