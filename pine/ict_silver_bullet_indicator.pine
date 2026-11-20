@@ -4,6 +4,7 @@
 //
 //  Rule source : "ICT Silver Bullet Model Explained" (PDF pages 11, 12 and 4)
 //  Rule book   : pine/SILVER_BULLET_RULES.md (every rule, definition, assumption)
+//  Visual guide: pine/VISUAL_GUIDE.md (visual language, settings, test checklist)
 //
 //  Sequence    : 1. liquidity raid (PDH/PDL, session H/L, swing H/L ...)
 //                2. shift the other way (CISD or MSS)            → bias
@@ -16,23 +17,29 @@
 //  NO REPAINT  : every decision is taken on a confirmed (closed) bar only.
 //                Pivots are used only after confirmation; the HTF filter reads
 //                the previous, closed HTF bar.
+//
+//  CODE MAP    : inputs (logic) → inputs (display) → constants → theme → types
+//                → state → helpers → drawing layer → per-bar series → ENGINE
+//                → plots → last-bar layout → dashboard → alert conditions.
+//                Display inputs and the drawing layer never feed the engine:
+//                changing any of them cannot move a signal or an alert.
 // ═══════════════════════════════════════════════════════════════════════════════
 indicator("ICT Silver Bullet Model", shorttitle = "ICT SB", overlay = true, max_lines_count = 500, max_labels_count = 500, max_boxes_count = 500)
 
 // ─────────────────────────────────────────────────────────────────────────────
-// INPUTS
+// INPUTS — MODEL LOGIC (groups 1–6). Defaults, options and limits unchanged.
 // ─────────────────────────────────────────────────────────────────────────────
 G_TIME = "1 · Silver Bullet windows (New York time)"
 tz     = input.string("America/New_York", "Timezone", group = G_TIME, tooltip = "The PDF uses New York local time. America/New_York follows daylight-saving time automatically.")
 useLon = input.bool(true, "London Open", inline = "w1", group = G_TIME)
-sesLon = input.session("0300-0400", "", inline = "w1", group = G_TIME)
+sesLon = input.session("0300-0400", "", inline = "w1", group = G_TIME, tooltip = "PDF: 03:00–04:00 New York.")
 useAM  = input.bool(true, "AM session", inline = "w2", group = G_TIME)
-sesAM  = input.session("1000-1100", "", inline = "w2", group = G_TIME)
+sesAM  = input.session("1000-1100", "", inline = "w2", group = G_TIME, tooltip = "PDF: 10:00–11:00 New York.")
 usePM  = input.bool(true, "PM session", inline = "w3", group = G_TIME)
-sesPM  = input.session("1400-1500", "", inline = "w3", group = G_TIME)
+sesPM  = input.session("1400-1500", "", inline = "w3", group = G_TIME, tooltip = "PDF: 14:00–15:00 New York.")
 
 G_LIQ     = "2 · Liquidity pools (raids & draw on liquidity)"
-useDaily  = input.bool(true, "Previous / old daily high & low", group = G_LIQ)
+useDaily  = input.bool(true, "Previous / old daily high & low", group = G_LIQ, tooltip = "PDH/PDL, then ODH/ODL once a new trading day starts.")
 dailyKeep = input.int(5, "↳ keep daily levels (trading days)", minval = 1, maxval = 30, group = G_LIQ)
 useWeekly = input.bool(true, "Previous week high & low", group = G_LIQ)
 useNwog   = input.bool(true, "NWOG (new week opening gap)", group = G_LIQ)
@@ -43,7 +50,7 @@ sesNyAm   = input.session("0930-1200", "↳ NY AM", group = G_LIQ)
 sesNyPm   = input.session("1330-1600", "↳ NY PM", group = G_LIQ)
 sessKeep  = input.int(2, "↳ keep session & swing levels (trading days)", minval = 1, maxval = 10, group = G_LIQ)
 useSwing  = input.bool(true, "Intraday swing highs / lows (engineered liquidity)", group = G_LIQ)
-swLen     = input.int(10, "↳ swing strength (bars each side)", minval = 2, maxval = 50, group = G_LIQ)
+swLen     = input.int(10, "↳ swing strength (bars each side)", minval = 2, maxval = 50, group = G_LIQ, tooltip = "A swing is confirmed only after this many bars close on its right side (no repaint).")
 swingDol  = input.bool(false, "↳ swings may also be the DOL target", group = G_LIQ, tooltip = "Off: swing highs/lows count as raids (for bias) but the target is a daily, weekly, session or NWOG level.")
 
 G_BIAS    = "3 · Bias (direction)"
@@ -51,18 +58,18 @@ M_AUTO    = "Raid + shift (CISD/MSS)"
 M_FVG     = "Displacement FVG direction"
 M_MAN     = "Manual"
 biasMode  = input.string(M_AUTO, "Bias engine", options = [M_AUTO, M_FVG, M_MAN], group = G_BIAS, tooltip = "Raid + shift: bias flips only after liquidity is raided on one side and price shifts the other way (CISD or MSS) – the pattern in every PDF example.\nDisplacement FVG direction: any displacement FVG in the window sets direction.\nManual: you choose the bias.")
-shiftType = input.string("CISD or MSS", "Shift confirmation", options = ["CISD or MSS", "CISD only", "MSS only"], group = G_BIAS)
+shiftType = input.string("CISD or MSS", "Shift confirmation", options = ["CISD or MSS", "CISD only", "MSS only"], group = G_BIAS, tooltip = "CISD: close beyond the open of the candle run that made the raid extreme.\nMSS: close beyond the last unbroken swing high / low.")
 mssLen    = input.int(3, "MSS swing strength (bars each side)", minval = 1, maxval = 20, group = G_BIAS)
-raidMax   = input.int(60, "Max bars from raid to shift", minval = 3, maxval = 500, group = G_BIAS)
+raidMax   = input.int(60, "Max bars from raid to shift", minval = 3, maxval = 500, group = G_BIAS, tooltip = "A raid that is not followed by a shift within this many bars is forgotten.")
 raidClose = input.bool(false, "Raid must close back inside the level", group = G_BIAS, tooltip = "Off: a wick through the level is a raid. On: the raid candle must also close back on the other side.")
 resetBias = input.bool(true, "Reset bias at new trading day", group = G_BIAS)
-manualDir = input.string("Bullish", "Manual bias", options = ["Bullish", "Bearish"], group = G_BIAS)
+manualDir = input.string("Bullish", "Manual bias", options = ["Bullish", "Bearish"], group = G_BIAS, tooltip = "Used only when Bias engine = Manual.")
 useHtf    = input.bool(false, "HTF order-flow filter", inline = "htf", group = G_BIAS, tooltip = "Only trade in the direction of the last structure break on the higher timeframe (previous closed HTF bar, no repaint).")
 htfTf     = input.timeframe("60", "", inline = "htf", group = G_BIAS)
 usePD     = input.bool(false, "Premium / discount filter (day range)", group = G_BIAS, tooltip = "Longs only from the discount half and shorts only from the premium half of the current trading day's range.")
 
 G_SET      = "4 · FVG setup & entry"
-dispMult   = input.float(1.0, "Displacement: middle candle body ≥ × ATR(14)", minval = 0.0, step = 0.1, group = G_SET)
+dispMult   = input.float(1.0, "Displacement: middle candle body ≥ × ATR(14)", minval = 0.0, step = 0.1, group = G_SET, tooltip = "ATR is read before the displacement candle, so the move itself does not inflate it.")
 minFvgTk   = input.int(1, "Min FVG size (ticks)", minval = 1, group = G_SET)
 fvgAll3    = input.bool(false, "All 3 FVG candles must be inside the window", group = G_SET, tooltip = "Off: the FVG counts when its 3rd candle closes inside the window.")
 E_EDGE     = "FVG near edge (first touch)"
@@ -95,7 +102,7 @@ pipSize   = input.float(0.0, "↳ pip size (0 = auto)", minval = 0.0, group = G_
 
 G_MGT     = "6 · Trade limits & exits"
 maxPerWin = input.int(1, "Max filled trades per window", minval = 1, maxval = 10, group = G_MGT)
-maxPerDay = input.int(3, "Max filled trades per day", minval = 1, maxval = 10, group = G_MGT)
+maxPerDay = input.int(3, "Max filled trades per day", minval = 1, maxval = 10, group = G_MGT, tooltip = "Cancelled setups do not count.")
 useFlat   = input.bool(true, "Close open trade at (NY)", inline = "flat", group = G_MGT)
 flatH     = input.int(16, "", minval = 0, maxval = 23, inline = "flat", group = G_MGT)
 flatM     = input.int(0, ":", minval = 0, maxval = 59, inline = "flat", group = G_MGT)
@@ -103,24 +110,74 @@ B_SL      = "Stop first (conservative)"
 B_TP      = "Target first"
 bothHit   = input.string(B_SL, "Stop & target hit in the same bar", options = [B_SL, B_TP], group = G_MGT)
 
-G_VIS     = "7 · Visuals"
-showWin   = input.bool(true, "Shade Silver Bullet windows", group = G_VIS)
-show930   = input.bool(true, "9:30 NY open line", group = G_VIS)
-showLiq   = input.bool(true, "Liquidity levels", group = G_VIS)
-showSwLn  = input.bool(false, "↳ include swing levels", group = G_VIS)
-showShift = input.bool(true, "Raids & shifts (CISD / MSS)", group = G_VIS)
-showTrade = input.bool(true, "FVG, entry, stop & target", group = G_VIS)
-showDash  = input.bool(true, "Dashboard", inline = "dash", group = G_VIS)
-dashPos   = input.string("Top right", "", options = ["Top right", "Top left", "Bottom right", "Bottom left"], inline = "dash", group = G_VIS)
-dashSize  = input.string("Small", "", options = ["Tiny", "Small", "Normal"], inline = "dash", group = G_VIS)
-cBull     = input.color(#089981, "Bull", inline = "c1", group = G_VIS)
-cBear     = input.color(#F23645, "Bear", inline = "c1", group = G_VIS)
-cFvg      = input.color(#5B7CFA, "FVG", inline = "c1", group = G_VIS)
-cBsl      = input.color(#2962FF, "Buy-side", inline = "c2", group = G_VIS)
-cSsl      = input.color(#C2185B, "Sell-side", inline = "c2", group = G_VIS)
-cWin      = input.color(#787B861F, "Window", inline = "c2", group = G_VIS)
+// ─────────────────────────────────────────────────────────────────────────────
+// INPUTS — DISPLAY (groups 7–11). Visual only: never read by the engine.
+// ─────────────────────────────────────────────────────────────────────────────
+G_VIS      = "7 · Chart display"
+showWin    = input.bool(true, "Shade Silver Bullet windows", inline = "win", group = G_VIS)
+cWin       = input.color(#787B861F, "", inline = "win", group = G_VIS)
+showWinTag = input.bool(true, "Window name tags", group = G_VIS, tooltip = "Small 'SB London / AM / PM' tag above the first bar of each window. Needs window shading on.")
+show930    = input.bool(true, "9:30 NY open line", group = G_VIS)
+showShift  = input.bool(true, "Raids & shifts (CISD / MSS)", group = G_VIS, tooltip = "✕ marks the raided level; the dashed line marks the CISD / MSS level that confirmed the bias.")
+showRibbon = input.bool(false, "Bias ribbon (bottom of chart)", group = G_VIS, tooltip = "Thin strip along the bottom of the chart: green = bullish bias, red = bearish, grey = neutral. Shows the same bias the engine uses.")
 
-G_AL      = "8 · Alerts"
+G_LVL     = "8 · Liquidity levels (display)"
+X_SHORT   = "Short (end at tag)"
+X_RIGHT   = "Extend to chart edge"
+H_KEEP    = "Keep, faded"
+H_REMOVE  = "Remove"
+showLiq   = input.bool(true, "Show liquidity levels", group = G_LVL, tooltip = "Display only. Which levels feed the engine is set in group 2.")
+lvDay     = input.bool(true, "Daily", inline = "lk1", group = G_LVL)
+lvWeek    = input.bool(true, "Weekly", inline = "lk1", group = G_LVL)
+lvSess    = input.bool(true, "Session", inline = "lk1", group = G_LVL)
+lvNwog    = input.bool(true, "NWOG", inline = "lk2", group = G_LVL)
+showSwLn  = input.bool(false, "Swings", inline = "lk2", group = G_LVL, tooltip = "Choose which level types are drawn. Swing levels are numerous and short-lived, so they are hidden by default.")
+lvExtend  = input.string(X_SHORT, "Line length", options = [X_SHORT, X_RIGHT], group = G_LVL)
+lvHistory = input.string(H_KEEP, "Swept / expired levels", options = [H_KEEP, H_REMOVE], group = G_LVL, tooltip = "Keep, faded: swept levels stay as faint dashed lines with their tag at the sweep. Remove: deleted from the chart once swept or expired (cleanest).")
+lvSize    = input.string("Tiny", "Tag size", options = ["Tiny", "Small", "Normal"], inline = "lt", group = G_LVL)
+lvPrice   = input.bool(false, "Price on tags", inline = "lt", group = G_LVL)
+lvMerge   = input.float(0.3, "Merge tags closer than (× ATR)", minval = 0.0, step = 0.05, group = G_LVL, tooltip = "Tags of levels this close together are combined into one tag (e.g. 'PDH · Asia H') so they don't overlap. 0 = merge only identical prices.")
+lvOffset  = input.int(3, "Tag offset (bars right of the last bar)", minval = 0, maxval = 50, group = G_LVL)
+
+G_SIG      = "9 · Signals & trades"
+SG_FULL    = "Detailed"
+SG_COMPACT = "Compact"
+SG_ARROW   = "Arrow only"
+showTrade  = input.bool(true, "FVG, entry, stop & target", group = G_SIG)
+sigStyle   = input.string(SG_FULL, "Signal label", options = [SG_FULL, SG_COMPACT, SG_ARROW], inline = "sg", group = G_SIG)
+sigSize    = input.string("Small", "", options = ["Tiny", "Small", "Normal"], inline = "sg", group = G_SIG, tooltip = "Detailed: ▲ BUY LIMIT · AM → PDH\nCompact: ▲ BUY\nArrow only: ▲\nHover any label for the full entry / stop / target / R:R.")
+showFill   = input.bool(true, "Fill marker", inline = "sx", group = G_SIG)
+showTags   = input.bool(true, "Live price tags", inline = "sx", group = G_SIG, tooltip = "Fill marker: dot at the exact fill price.\nLive price tags: ENTRY / SL / TP tags at the right edge while an order or trade is active.")
+showCanc   = input.bool(true, "Keep cancelled setups (faded)", group = G_SIG, tooltip = "Off: cancelled setups are removed from the chart.")
+zoneTr     = input.int(85, "Risk / reward zone transparency", minval = 50, maxval = 98, group = G_SIG)
+
+G_DASH     = "10 · Dashboard"
+L_FULL     = "Full"
+L_COMPACT  = "Compact"
+L_STRIP    = "Strip (one row)"
+TH_AUTO    = "Auto (match chart)"
+TH_DARK    = "Dark"
+TH_LIGHT   = "Light"
+showDash   = input.bool(true, "Show dashboard", inline = "d1", group = G_DASH)
+dashLayout = input.string(L_FULL, "", options = [L_FULL, L_COMPACT, L_STRIP], inline = "d1", group = G_DASH, tooltip = "Full: session, position and performance.\nCompact: the five lines you need while trading.\nStrip: a single row, best for small screens (use a center position).")
+dashPos    = input.string("Top right", "Position", options = ["Top right", "Top center", "Top left", "Middle right", "Middle left", "Bottom right", "Bottom center", "Bottom left"], inline = "d2", group = G_DASH)
+dashSize   = input.string("Small", "Size", options = ["Tiny", "Small", "Normal", "Large"], inline = "d2", group = G_DASH)
+dashTheme  = input.string(TH_AUTO, "Theme", options = [TH_AUTO, TH_DARK, TH_LIGHT], inline = "d3", group = G_DASH)
+dashTransp = input.int(0, "Transparency", minval = 0, maxval = 90, inline = "d3", group = G_DASH)
+dashPerf   = input.bool(true, "Performance section (Full layout)", group = G_DASH)
+
+G_COL     = "11 · Colors"
+cBull     = input.color(#089981, "Bull", inline = "c1", group = G_COL)
+cBear     = input.color(#F23645, "Bear", inline = "c1", group = G_COL)
+cPend     = input.color(#FF9800, "Pending / live", inline = "c1", group = G_COL)
+cFvg      = input.color(#9575CD, "FVG", inline = "c2", group = G_COL)
+cBsl      = input.color(#2962FF, "Buy-side", inline = "c2", group = G_COL)
+cSsl      = input.color(#E91E63, "Sell-side", inline = "c2", group = G_COL, tooltip = "Text drawn in these colors is automatically lightened on dark charts and darkened on light charts for readability.")
+
+// ─────────────────────────────────────────────────────────────────────────────
+// INPUTS — ALERTS (unchanged)
+// ─────────────────────────────────────────────────────────────────────────────
+G_AL      = "12 · Alerts"
 F_TXT     = "Text"
 F_JSON    = "JSON (webhook)"
 alFmt     = input.string(F_TXT, "alert() message format", options = [F_TXT, F_JSON], group = G_AL, tooltip = "Create one alert with condition: ICT SB → 'Any alert() function call'. Messages are sent once per bar close.")
@@ -145,6 +202,38 @@ barMs = timeframe.in_seconds() * 1000
 isFx  = fwAsset == A_FX or (fwAsset == A_AUTO and syminfo.type == "forex")
 pip   = pipSize > 0 ? pipSize : syminfo.type == "forex" ? tick * 10 : tick
 minFw = isFx ? fwPips * pip : fwPts          // minimum framework in price units
+
+// ─────────────────────────────────────────────────────────────────────────────
+// THEME & STYLE (presentation only)
+// ─────────────────────────────────────────────────────────────────────────────
+C_NEU = #787B86                                   // neutral grey (readable on dark and light)
+
+// Chart theme from the chart's own background (Chart settings → Background)
+float bgLuma    = 0.299 * color.r(chart.bg_color) + 0.587 * color.g(chart.bg_color) + 0.114 * color.b(chart.bg_color)
+bool  chartDark = bgLuma < 128
+bool  uiDark    = dashTheme == TH_AUTO ? chartDark : dashTheme == TH_DARK
+
+// Dashboard surface tokens
+color pBg    = color.new(uiDark ? #131722 : #FFFFFF, dashTransp)
+color pHead  = color.new(uiDark ? #1E222D : #F0F3FA, dashTransp)
+color pLine  = uiDark ? #2A2E39 : #E0E3EB
+color pText  = uiDark ? #D1D4DC : #131722
+color pMuted = uiDark ? #787B86 : #6A6D78
+
+// Text sizes
+txtSz = dashSize == "Tiny" ? size.tiny : dashSize == "Normal" ? size.normal : dashSize == "Large" ? size.large : size.small
+subSz = dashSize == "Large" ? size.normal : dashSize == "Normal" ? size.small : size.tiny
+lvSz  = lvSize == "Small" ? size.small : lvSize == "Normal" ? size.normal : size.tiny
+sigSz = sigSize == "Tiny" ? size.tiny : sigSize == "Normal" ? size.normal : size.small
+
+// Readable text tone of a color: lightened on dark backgrounds, darkened on light ones
+tone(color c, bool dark) =>
+    float r = color.r(c)
+    float g = color.g(c)
+    float b = color.b(c)
+    dark ? color.rgb(r + (255 - r) * 0.12, g + (255 - g) * 0.12, b + (255 - b) * 0.12) : color.rgb(r * 0.8, g * 0.8, b * 0.8)
+ink(color c)   => tone(c, chartDark)     // text drawn on the chart
+inkUi(color c) => tone(c, uiDark)        // text drawn on the dashboard
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TYPES
@@ -257,15 +346,92 @@ var int    tradesWin   = 0
 var string lastEvent   = "—"
 
 // ─────────────────────────────────────────────────────────────────────────────
-// HELPERS
+// FORMAT HELPERS
 // ─────────────────────────────────────────────────────────────────────────────
 winName(int id) => id == 1 ? "London" : id == 2 ? "AM" : id == 3 ? "PM" : "—"
 sideTxt(int d) => d == 1 ? "LONG" : "SHORT"
 fp(float p) => str.tostring(p, format.mintick)
 fr(float r) => (r >= 0 ? "+" : "") + str.tostring(r, "0.00") + "R"
+fmtT(int t) => str.format_time(t, "HH:mm", tz)
 sesTxt(string s) => str.substring(s, 0, 2) + ":" + str.substring(s, 2, 4) + "–" + str.substring(s, 5, 7) + ":" + str.substring(s, 7, 9)
 sesStartMin(string s) => int(str.tonumber(str.substring(s, 0, 2))) * 60 + int(str.tonumber(str.substring(s, 2, 4)))
+sesEndMin(string s) => int(str.tonumber(str.substring(s, 5, 7))) * 60 + int(str.tonumber(str.substring(s, 7, 9)))
 
+// Minutes → "2h 05m" / "45m"
+fmtMin(int m) =>
+    int h = int(m / 60.0)
+    int r = m - h * 60
+    h > 0 ? str.tostring(h) + "h " + (r < 10 ? "0" : "") + str.tostring(r) + "m" : str.tostring(m) + "m"
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DRAWING LAYER — liquidity levels, structure, windows (presentation only)
+// ─────────────────────────────────────────────────────────────────────────────
+// Visual hierarchy: weekly (2 px) › daily › NWOG › session (lighter) › swing (dotted)
+// Active = solid · swept = dashed + faded · expired = faded (or removed)
+lvVisible(int kind) => showLiq and (kind == K_DAY ? lvDay : kind == K_WEEK ? lvWeek : kind == K_SESS ? lvSess : kind == K_NWOG ? lvNwog : showSwLn)
+lvTransp(int kind) => kind == K_SW ? 50 : kind == K_SESS ? 35 : kind == K_NWOG ? 10 : 0
+lvTxt(string tag, float px) => lvPrice ? tag + " " + fp(px) : tag
+
+// New level drawing → [line, label]
+drawLevel(float px, bool isHi, string tag, int kind, int fromT) =>
+    color c  = isHi ? cBsl : cSsl
+    line  ln = line.new(fromT, px, time, px, xloc = xloc.bar_time, extend = lvExtend == X_RIGHT ? extend.right : extend.none, color = color.new(c, lvTransp(kind)), style = kind == K_SW ? line.style_dotted : line.style_solid, width = kind == K_WEEK ? 2 : 1)
+    label lb = label.new(time, px, lvTxt(tag, px), xloc = xloc.bar_time, style = label.style_label_left, color = color.new(c, 100), textcolor = color.new(ink(c), kind == K_SW ? 40 : 0), size = lvSz)
+    [ln, lb]
+
+// A previous-day / previous-week level becomes "old" (ODH, OWL …): re-tag and step it back
+retagLevel(Liq lv) =>
+    if not na(lv.lb)
+        lv.lb.set_text(lvTxt(lv.tag, lv.price))
+    if not na(lv.ln)
+        lv.ln.set_color(color.new(lv.isHigh ? cBsl : cSsl, 40))
+        lv.ln.set_width(1)
+
+// Stop drawing a level: swept (raided) or expired
+endLevel(Liq lv, bool swept) =>
+    if lvHistory == H_REMOVE
+        if not na(lv.ln)
+            lv.ln.delete()
+        if not na(lv.lb)
+            lv.lb.delete()
+    else
+        color c = color.new(lv.isHigh ? cBsl : cSsl, swept ? 60 : 85)
+        if not na(lv.ln)
+            lv.ln.set_extend(extend.none)
+            lv.ln.set_x2(time)
+            lv.ln.set_color(c)
+            lv.ln.set_width(1)
+            if swept
+                lv.ln.set_style(line.style_dashed)
+        if not na(lv.lb)
+            if swept
+                lv.lb.set_x(time)
+                lv.lb.set_text(lv.tag)
+                lv.lb.set_textcolor(color.new(ink(lv.isHigh ? cBsl : cSsl), 50))
+            else
+                lv.lb.delete()
+
+// Raid marker + shift (CISD / MSS) level. dir = new bias direction
+drawShift(int dir, bool isCisd, int rT, float rPx, string rName, int lT, float lvl, string why) =>
+    if showShift
+        color cr = dir == 1 ? cSsl : cBsl
+        color cs = dir == 1 ? cBull : cBear
+        label.new(rT, rPx, "✕ " + rName, xloc = xloc.bar_time, style = dir == 1 ? label.style_label_up : label.style_label_down, color = color.new(cr, 100), textcolor = ink(cr), size = size.tiny, tooltip = (dir == 1 ? "Sell-side" : "Buy-side") + " liquidity raided: " + rName)
+        line.new(lT, lvl, time, lvl, xloc = xloc.bar_time, color = cs, style = line.style_dashed, width = 1)
+        label.new(time, lvl, (isCisd ? "CISD " : "MSS ") + (dir == 1 ? "▲" : "▼"), xloc = xloc.bar_time, style = label.style_label_left, color = color.new(cs, 100), textcolor = ink(cs), size = size.tiny, tooltip = why)
+
+drawWindowTag(int id) =>
+    if showWin and showWinTag
+        label.new(time, high, "SB " + winName(id), xloc = xloc.bar_time, yloc = yloc.abovebar, style = label.style_none, textcolor = color.new(C_NEU, 20), size = size.tiny)
+
+draw930() =>
+    if show930
+        line.new(time, open, time + 390 * 60000, open, xloc = xloc.bar_time, color = color.new(C_NEU, 30), style = line.style_dotted, width = 1)
+        label.new(time + 390 * 60000, open, "9:30 open", xloc = xloc.bar_time, style = label.style_label_left, color = color.new(C_NEU, 100), textcolor = C_NEU, size = size.tiny)
+
+// ─────────────────────────────────────────────────────────────────────────────
+// HELPERS — model logic
+// ─────────────────────────────────────────────────────────────────────────────
 // Next flat-time timestamp (New York) after bar time t
 flatTs(int t) =>
     int ft = timestamp(tz, year(t, tz), month(t, tz), dayofmonth(t, tz), flatH, flatM, 0)
@@ -274,30 +440,13 @@ flatTs(int t) =>
 // Add a liquidity level to the pool (and draw it)
 addLevel(float px, bool isHi, string tag, int kind, int fromT) =>
     if not na(px)
-        bool  draw = showLiq and (kind != K_SW or showSwLn)
-        color c    = isHi ? cBsl : cSsl
-        line  ln   = na
-        label lb   = na
-        if draw
-            ln := line.new(fromT, px, time, px, xloc = xloc.bar_time, extend = extend.right, color = kind == K_SW ? color.new(c, 50) : c, style = kind == K_SW ? line.style_dotted : line.style_solid, width = 1)
-            lb := label.new(time, px, tag, xloc = xloc.bar_time, style = label.style_label_left, color = color.new(c, 100), textcolor = c, size = size.small)
+        line  ln = na
+        label lb = na
+        if lvVisible(kind)
+            [l1, l2] = drawLevel(px, isHi, tag, kind, fromT)
+            ln := l1
+            lb := l2
         pool.push(Liq.new(px, isHi, tag, kind, bar_index, dayNum, ln, lb))
-
-// Stop drawing a level: swept (raided) or expired
-endLevel(Liq lv, bool swept) =>
-    color c = color.new(lv.isHigh ? cBsl : cSsl, 60)
-    if not na(lv.ln)
-        lv.ln.set_extend(extend.none)
-        lv.ln.set_x2(time)
-        if swept
-            lv.ln.set_style(line.style_dashed)
-            lv.ln.set_color(c)
-    if not na(lv.lb)
-        if swept
-            lv.lb.set_x(time)
-            lv.lb.set_textcolor(c)
-        else
-            lv.lb.delete()
 
 // Nearest untaken level in direction `dir`, at least `minDist` away from `fromPx`
 findDol(int dir, float fromPx, float minDist) =>
@@ -350,7 +499,22 @@ method add(Stats s, float r) =>
         s.l  := s.l + 1
         s.gl := s.gl - r
 
-// Trade drawings
+// ─────────────────────────────────────────────────────────────────────────────
+// DRAWING LAYER — trades (presentation only)
+// Signal states: pending = tinted label · filled = solid label + fill dot
+//                closed  = tinted label + result label · cancelled = grey, faded
+// ─────────────────────────────────────────────────────────────────────────────
+sigText(Trade t, bool filled) =>
+    string arw = t.dir == 1 ? "▲" : "▼"
+    string act = t.dir == 1 ? "BUY" : "SELL"
+    sigStyle == SG_ARROW ? arw : sigStyle == SG_COMPACT ? arw + " " + act : arw + " " + act + (filled ? "" : " LIMIT") + " · " + winName(t.win) + " → " + t.dolTag
+
+tradeTip(Trade t, string state) =>
+    float rr = (t.tp - t.entry) * t.dir / t.risk
+    "Silver Bullet " + winName(t.win) + " · " + sideTxt(t.dir) + "\n" + state + "\n\nEntry " + fp(t.entry) + "\nStop " + fp(t.sl) + "\nTarget " + fp(t.tp) + "\nDOL " + t.dolTag + " " + fp(t.dol) + "\nR:R " + str.tostring(rr, "0.00")
+
+shortWhy(string why) => why == "window ended" ? "window ended" : why == "target reached before entry" ? "DOL hit first" : why == "bias changed" ? "bias flip" : why == "replaced by newer FVG" ? "replaced" : why
+
 method extendTo(Trade t, int x) =>
     if not na(t.bxFvg)
         t.bxFvg.set_right(x)
@@ -367,44 +531,63 @@ method extendTo(Trade t, int x) =>
 
 method setupDraw(Trade t) =>
     if showTrade
-        color  cz  = t.dir == 1 ? cBull : cBear
-        float  rr  = (t.tp - t.entry) * t.dir / t.risk
-        string tip = "Silver Bullet " + winName(t.win) + " · " + sideTxt(t.dir) + "\nEntry " + fp(t.entry) + "\nStop " + fp(t.sl) + "\nTarget " + fp(t.tp) + "\nDOL " + t.dolTag + " " + fp(t.dol) + "\nR:R " + str.tostring(rr, "0.00")
-        t.bxFvg   := box.new(t.fvgT, t.fTop, time, t.fBot, xloc = xloc.bar_time, border_color = color.new(cFvg, 20), bgcolor = color.new(cFvg, 75), text = t.dir == 1 ? "BISI" : "SIBI", text_size = size.tiny, text_color = cFvg, text_halign = text.align_right)
+        color cz  = t.dir == 1 ? cBull : cBear
+        t.bxFvg   := box.new(t.fvgT, t.fTop, time, t.fBot, xloc = xloc.bar_time, border_color = color.new(cFvg, 40), bgcolor = color.new(cFvg, 80), text = t.dir == 1 ? "BISI" : "SIBI", text_size = size.tiny, text_color = ink(cFvg), text_halign = text.align_right)
         t.lnE     := line.new(time, t.entry, time, t.entry, xloc = xloc.bar_time, color = cz, style = line.style_dashed, width = 2)
-        t.lnS     := line.new(time, t.sl, time, t.sl, xloc = xloc.bar_time, color = cBear, style = line.style_dotted, width = 1)
-        t.lnT     := line.new(time, t.tp, time, t.tp, xloc = xloc.bar_time, color = cBull, style = line.style_dotted, width = 1)
-        t.lbSetup := label.new(time, t.dir == 1 ? t.fBot : t.fTop, "SB " + (t.dir == 1 ? "▲ " : "▼ ") + winName(t.win) + " → " + t.dolTag, xloc = xloc.bar_time, style = t.dir == 1 ? label.style_label_up : label.style_label_down, color = cz, textcolor = color.white, size = size.small, tooltip = tip)
+        t.lnS     := line.new(time, t.sl, time, t.sl, xloc = xloc.bar_time, color = color.new(cBear, 15), style = line.style_dotted, width = 1)
+        t.lnT     := line.new(time, t.tp, time, t.tp, xloc = xloc.bar_time, color = color.new(cBull, 15), style = line.style_dotted, width = 1)
+        t.lbSetup := label.new(time, t.dir == 1 ? t.fBot : t.fTop, sigText(t, false), xloc = xloc.bar_time, style = t.dir == 1 ? label.style_label_up : label.style_label_down, color = color.new(cz, 75), textcolor = ink(cz), size = sigSz, tooltip = tradeTip(t, "Limit order placed " + fmtT(time)))
 
 method fillDraw(Trade t) =>
     if showTrade
-        t.bxWin  := box.new(time, math.max(t.entry, t.tp), time, math.min(t.entry, t.tp), xloc = xloc.bar_time, border_color = color.new(cBull, 100), border_width = 0, bgcolor = color.new(cBull, 85))
-        t.bxLoss := box.new(time, math.max(t.entry, t.sl), time, math.min(t.entry, t.sl), xloc = xloc.bar_time, border_color = color.new(cBear, 100), border_width = 0, bgcolor = color.new(cBear, 85))
+        color cz = t.dir == 1 ? cBull : cBear
+        t.bxWin  := box.new(time, math.max(t.entry, t.tp), time, math.min(t.entry, t.tp), xloc = xloc.bar_time, border_color = color.new(cBull, 100), border_width = 0, bgcolor = color.new(cBull, zoneTr))
+        t.bxLoss := box.new(time, math.max(t.entry, t.sl), time, math.min(t.entry, t.sl), xloc = xloc.bar_time, border_color = color.new(cBear, 100), border_width = 0, bgcolor = color.new(cBear, zoneTr))
         if not na(t.lnE)
             t.lnE.set_style(line.style_solid)
+        if not na(t.lbSetup)
+            t.lbSetup.set_color(cz)
+            t.lbSetup.set_textcolor(color.white)
+            t.lbSetup.set_text(sigText(t, true))
+            t.lbSetup.set_tooltip(tradeTip(t, "Filled " + fmtT(time)))
+        if showFill
+            label.new(time, t.entry, "", xloc = xloc.bar_time, style = label.style_circle, color = cz, size = size.tiny, tooltip = sideTxt(t.dir) + " filled @ " + fp(t.entry) + " · " + fmtT(time))
 
 method cancelDraw(Trade t, string why) =>
     t.extendTo(time)
-    if not na(t.bxFvg)
-        t.bxFvg.set_bgcolor(color.new(color.gray, 85))
-        t.bxFvg.set_border_color(color.new(color.gray, 50))
-        t.bxFvg.set_text("✕ " + why)
-        t.bxFvg.set_text_color(color.gray)
     if not na(t.lnE)
         t.lnE.delete()
     if not na(t.lnS)
         t.lnS.delete()
     if not na(t.lnT)
         t.lnT.delete()
-    if not na(t.lbSetup)
-        t.lbSetup.set_color(color.gray)
+    if showCanc
+        if not na(t.bxFvg)
+            t.bxFvg.set_bgcolor(color.new(C_NEU, 88))
+            t.bxFvg.set_border_color(color.new(C_NEU, 60))
+            t.bxFvg.set_text("✕ " + shortWhy(why))
+            t.bxFvg.set_text_color(C_NEU)
+        if not na(t.lbSetup)
+            t.lbSetup.set_color(color.new(C_NEU, 82))
+            t.lbSetup.set_textcolor(C_NEU)
+            t.lbSetup.set_tooltip(tradeTip(t, "Cancelled " + fmtT(time) + " · " + why))
+    else
+        if not na(t.bxFvg)
+            t.bxFvg.delete()
+        if not na(t.lbSetup)
+            t.lbSetup.delete()
 
 method exitDraw(Trade t, float r, string reason, float px) =>
     t.extendTo(time)
     if showTrade
-        color  c   = r > 0 ? cBull : r < 0 ? cBear : color.gray
-        string ico = reason == "TP" ? " ✓" : reason == "SL" ? " ✕" : " ⏱"
-        label.new(time, px, fr(r) + ico, xloc = xloc.bar_time, style = px >= t.entry ? label.style_label_down : label.style_label_up, color = c, textcolor = color.white, size = size.small, tooltip = reason + " @ " + fp(px))
+        color  c   = r > 0 ? cBull : r < 0 ? cBear : C_NEU
+        color  cz  = t.dir == 1 ? cBull : cBear
+        string ico = reason == "TP" ? "✓ TP " : reason == "SL" ? "✕ SL " : "⏱ "
+        label.new(time, px, ico + fr(r), xloc = xloc.bar_time, style = px >= t.entry ? label.style_label_down : label.style_label_up, color = c, textcolor = color.white, size = sigSz, tooltip = reason + " @ " + fp(px) + " · " + fr(r) + " · " + fmtT(time_close))
+        if not na(t.lbSetup)
+            t.lbSetup.set_color(color.new(cz, 75))
+            t.lbSetup.set_textcolor(ink(cz))
+            t.lbSetup.set_tooltip(tradeTip(t, "Closed " + fmtT(time_close) + " · " + reason + " " + fr(r)))
 
 // Alert message (plain text or JSON) — fired once per bar close
 fire(Trade t, string ev, float px, float r, string note) =>
@@ -485,6 +668,7 @@ bool evSL    = false
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ENGINE — runs only on confirmed (closed) bars → no repaint
+// (only the calls into the drawing layer differ from the original engine)
 // ─────────────────────────────────────────────────────────────────────────────
 if barstate.isconfirmed
 
@@ -501,8 +685,7 @@ if barstate.isconfirmed
             for lv in pool
                 if lv.kind == K_DAY
                     lv.tag := lv.isHigh ? "ODH" : "ODL"
-                    if not na(lv.lb)
-                        lv.lb.set_text(lv.tag)
+                    retagLevel(lv)
             addLevel(dHi, true, "PDH", K_DAY, dHiT)
             addLevel(dLo, false, "PDL", K_DAY, dLoT)
         dHi  := high
@@ -522,8 +705,7 @@ if barstate.isconfirmed
             for lv in pool
                 if lv.kind == K_WEEK
                     lv.tag := lv.isHigh ? "OWH" : "OWL"
-                    if not na(lv.lb)
-                        lv.lb.set_text(lv.tag)
+                    retagLevel(lv)
             addLevel(wHi, true, "PWH", K_WEEK, wHiT)
             addLevel(wLo, false, "PWL", K_WEEK, wLoT)
         if useNwog and not na(close[1])
@@ -546,12 +728,10 @@ if barstate.isconfirmed
 
     if winStart
         tradesWin := 0
-        if showWin
-            label.new(time, high, "SB " + winName(winId), xloc = xloc.bar_time, yloc = yloc.abovebar, style = label.style_none, textcolor = color.new(color.gray, 20), size = size.tiny)
+        drawWindowTag(winId)
 
-    if show930 and is930
-        line.new(time, open, time + 390 * 60000, open, xloc = xloc.bar_time, color = color.new(color.gray, 30), style = line.style_dotted, width = 1)
-        label.new(time + 390 * 60000, open, "9:30 open", xloc = xloc.bar_time, style = label.style_label_left, color = color.new(color.gray, 100), textcolor = color.gray, size = size.tiny)
+    if is930
+        draw930()
 
     // ── 2. Previous-session highs / lows ──────────────────────────────────
     bool eA = sAsia.track(inAsia)
@@ -671,24 +851,14 @@ if barstate.isconfirmed
         bias    := 1
         biasT   := time
         biasWhy := (cisdBull ? "CISD" : "MSS") + " after " + ssName + " raid (" + str.format_time(time, "HH:mm", tz) + ")"
-        if showShift
-            float lvl = cisdBull ? cisdUp : msHi
-            int   lt  = cisdBull ? cisdUpT : msHiT
-            label.new(ssT, ssLow, "✕ " + ssName, xloc = xloc.bar_time, style = label.style_label_up, color = color.new(cSsl, 100), textcolor = cSsl, size = size.tiny, tooltip = "Sell-side raid")
-            line.new(lt, lvl, time, lvl, xloc = xloc.bar_time, color = cBull, style = line.style_dashed, width = 1)
-            label.new(time, lvl, cisdBull ? "CISD ▲" : "MSS ▲", xloc = xloc.bar_time, style = label.style_label_left, color = color.new(cBull, 100), textcolor = cBull, size = size.tiny, tooltip = biasWhy)
+        drawShift(1, cisdBull, ssT, ssLow, ssName, cisdBull ? cisdUpT : msHiT, cisdBull ? cisdUp : msHi, biasWhy)
         ssArmed := false
         bsArmed := false
     if dnShift
         bias    := -1
         biasT   := time
         biasWhy := (cisdBear ? "CISD" : "MSS") + " after " + bsName + " raid (" + str.format_time(time, "HH:mm", tz) + ")"
-        if showShift
-            float lvl = cisdBear ? cisdDn : msLo
-            int   lt  = cisdBear ? cisdDnT : msLoT
-            label.new(bsT, bsHigh, "✕ " + bsName, xloc = xloc.bar_time, style = label.style_label_down, color = color.new(cBsl, 100), textcolor = cBsl, size = size.tiny, tooltip = "Buy-side raid")
-            line.new(lt, lvl, time, lvl, xloc = xloc.bar_time, color = cBear, style = line.style_dashed, width = 1)
-            label.new(time, lvl, cisdBear ? "CISD ▼" : "MSS ▼", xloc = xloc.bar_time, style = label.style_label_left, color = color.new(cBear, 100), textcolor = cBear, size = size.tiny, tooltip = biasWhy)
+        drawShift(-1, cisdBear, bsT, bsHigh, bsName, cisdBear ? cisdDnT : msLoT, cisdBear ? cisdDn : msLo, biasWhy)
         ssArmed := false
         bsArmed := false
 
@@ -809,107 +979,262 @@ if barstate.isconfirmed
                 pool.remove(i)
 
 // ─────────────────────────────────────────────────────────────────────────────
-// VISUALS
+// PLOTS
 // ─────────────────────────────────────────────────────────────────────────────
+int dirNow = biasMode == M_AUTO ? bias : biasMode == M_MAN ? (manualDir == "Bullish" ? 1 : -1) : 0
+
 bgcolor(showWin and winId != 0 ? cWin : na, title = "Silver Bullet window")
+plotshape(showRibbon, "Bias ribbon", shape.square, location.bottom, dirNow == 1 ? color.new(cBull, 25) : dirNow == -1 ? color.new(cBear, 25) : color.new(C_NEU, 70), size = size.tiny, display = display.pane)
 plot(bias, "Bias (1 bull / -1 bear)", display = display.data_window)
 plot(T.st > 0 ? T.entry : na, "Entry", display = display.data_window)
 plot(T.st > 0 ? T.sl : na, "Stop", display = display.data_window)
 plot(T.st > 0 ? T.tp : na, "Target", display = display.data_window)
 
 // ─────────────────────────────────────────────────────────────────────────────
-// DASHBOARD
+// LAST-BAR LAYOUT — level tags and live trade tags (presentation only)
 // ─────────────────────────────────────────────────────────────────────────────
-tblPos = dashPos == "Top left" ? position.top_left : dashPos == "Bottom right" ? position.bottom_right : dashPos == "Bottom left" ? position.bottom_left : position.top_right
-txtSz  = dashSize == "Tiny" ? size.tiny : dashSize == "Normal" ? size.normal : size.small
-var table dash = table.new(tblPos, 2, 14, bgcolor = color.new(#131722, 5), frame_color = #434651, frame_width = 1, border_color = #2A2E39, border_width = 1)
+// Aligns every active level tag at the right edge and merges tags that would
+// overlap. Tags at the live target are folded into the TP tag; their names are
+// returned so the TP tag can list them.
+layoutLevels() =>
+    string extra = ""
+    int    n     = pool.size()
+    if showLiq and n > 0
+        int   xTag  = time + lvOffset * barMs
+        float gap   = lvMerge * nz(atr14)
+        bool  tpTag = showTrade and showTags and T.st > 0
+        array<float> pxs = array.new<float>()
+        for q in pool
+            pxs.push(q.price)
+        array<int> ord = pxs.sort_indices(order.ascending)
+        label  anc    = na
+        float  ancPx  = na
+        bool   ancHi  = false
+        string ancTxt = ""
+        for j = 0 to n - 1
+            Liq lv = pool.get(ord.get(j))
+            if lvExtend == X_SHORT and not na(lv.ln)
+                lv.ln.set_x2(xTag)
+            if not na(lv.lb)
+                string txt = lvTxt(lv.tag, lv.price)
+                lv.lb.set_x(xTag)
+                if tpTag and math.abs(lv.price - T.tp) <= math.max(gap, tick)
+                    lv.lb.set_text("")
+                    if lv.tag != T.dolTag
+                        extra += " · " + lv.tag
+                else if not na(anc) and lv.isHigh == ancHi and lv.price - ancPx <= gap
+                    ancTxt += " · " + lv.tag
+                    anc.set_text(ancTxt)
+                    lv.lb.set_text("")
+                else
+                    anc    := lv.lb
+                    ancPx  := lv.price
+                    ancHi  := lv.isHigh
+                    ancTxt := txt
+                    lv.lb.set_text(txt)
+    extra
 
-dashRow(int r, string k, string v, color vc) =>
-    table.cell(dash, 0, r, k, text_color = #B2B5BE, text_halign = text.align_left, text_size = txtSz)
-    table.cell(dash, 1, r, v, text_color = vc, text_halign = text.align_left, text_size = txtSz)
+priceTag(int x, float y, string txt, color c) =>
+    label.new(x, y, txt, xloc = xloc.bar_time, style = label.style_label_left, color = color.new(c, 80), textcolor = ink(c), size = lvSz)
 
+var label tgE = na
+var label tgS = na
+var label tgT = na
+
+if barstate.islast
+    string tpExtra = layoutLevels()
+    tgE.delete()
+    tgS.delete()
+    tgT.delete()
+    if showTrade and showTags and T.st > 0
+        int   xt   = time + lvOffset * barMs
+        float tgRR = (T.tp - T.entry) * T.dir / T.risk
+        T.extendTo(xt)
+        tgE := priceTag(xt, T.entry, (T.st == 1 ? "LIMIT " : "ENTRY ") + fp(T.entry), T.dir == 1 ? cBull : cBear)
+        tgS := priceTag(xt, T.sl, "SL " + fp(T.sl), cBear)
+        tgT := priceTag(xt, T.tp, "TP " + fp(T.tp) + " · " + T.dolTag + tpExtra + " · " + str.tostring(tgRR, "0.00") + "R", cBull)
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DASHBOARD (presentation only — reads engine state, never writes it)
+// ─────────────────────────────────────────────────────────────────────────────
+tblPos = switch dashPos
+    "Top left"      => position.top_left
+    "Top center"    => position.top_center
+    "Middle right"  => position.middle_right
+    "Middle left"   => position.middle_left
+    "Bottom right"  => position.bottom_right
+    "Bottom center" => position.bottom_center
+    "Bottom left"   => position.bottom_left
+    => position.top_right
+
+var table dash = table.new(tblPos, 6, 24, bgcolor = pBg, frame_color = pLine, frame_width = 1, border_width = 0)
+
+// Header row: title + instrument. Returns the next row.
+dHead(int r, string a, string b) =>
+    table.cell(dash, 0, r, a, text_color = pText, text_halign = text.align_left, text_size = txtSz, bgcolor = pHead, text_formatting = text.format_bold)
+    table.cell(dash, 1, r, b, text_color = pMuted, text_halign = text.align_right, text_size = subSz, bgcolor = pHead)
+    r + 1
+
+// Section divider
+dSect(int r, string a) =>
+    table.cell(dash, 0, r, a, text_color = pMuted, text_halign = text.align_left, text_size = subSz, bgcolor = pHead, text_formatting = text.format_bold)
+    table.cell(dash, 1, r, "", text_size = subSz, bgcolor = pHead)
+    r + 1
+
+// Key / value row (strong = bold value, bg = optional status pill)
+dRow(int r, string k, string v, color vc, bool strong, color bg, string tip) =>
+    table.cell(dash, 0, r, k, text_color = pMuted, text_halign = text.align_left, text_size = txtSz)
+    if strong
+        table.cell(dash, 1, r, v, text_color = vc, text_halign = text.align_left, text_size = txtSz, bgcolor = bg, tooltip = tip, text_formatting = text.format_bold)
+    else
+        table.cell(dash, 1, r, v, text_color = vc, text_halign = text.align_left, text_size = txtSz, bgcolor = bg, tooltip = tip)
+    r + 1
+
+// Secondary line under a row (muted, one size smaller)
+dSub(int r, string v) =>
+    table.cell(dash, 0, r, "", text_size = subSz)
+    table.cell(dash, 1, r, v, text_color = pMuted, text_halign = text.align_left, text_size = subSz)
+    r + 1
+
+// One cell of the single-row strip layout
+dCell(int c, string v, color vc, color bg, bool strong, string tip) =>
+    if strong
+        table.cell(dash, c, 0, v, text_color = vc, text_halign = text.align_center, text_size = txtSz, bgcolor = bg, tooltip = tip, text_formatting = text.format_bold)
+    else
+        table.cell(dash, c, 0, v, text_color = vc, text_halign = text.align_center, text_size = txtSz, bgcolor = bg, tooltip = tip)
+
+// Next enabled window → [name + start time, minutes until it opens] (-1 = none enabled)
 nextWindow() =>
     int    now   = hour(time_close, tz) * 60 + minute(time_close, tz)
-    string best  = "none enabled"
-    int    bestD = 100000
+    string best  = ""
+    int    bestD = -1
     for i = 1 to 3
         bool   en = i == 1 ? useLon : i == 2 ? useAM : usePM
         string s  = i == 1 ? sesLon : i == 2 ? sesAM : sesPM
         if en
             int sm = sesStartMin(s)
             int d  = sm > now ? sm - now : sm + 1440 - now
-            if d < bestD
+            if bestD < 0 or d < bestD
                 bestD := d
                 best  := winName(i) + " " + str.substring(s, 0, 2) + ":" + str.substring(s, 2, 4)
-    best
+    [best, bestD]
 
-if barstate.islast
-    if showLiq
-        for lv in pool
-            if not na(lv.lb)
-                lv.lb.set_x(time + 3 * barMs)
-    if showDash
-        int curDir = biasMode == M_AUTO ? bias : biasMode == M_MAN ? (manualDir == "Bullish" ? 1 : -1) : 0
+if barstate.islast and showDash
+    table.clear(dash, 0, 0, 5, 23)
+    int curDir = biasMode == M_AUTO ? bias : biasMode == M_MAN ? (manualDir == "Bullish" ? 1 : -1) : 0
 
-        // Window
-        string sWin = winId != 0 ? winName(winId) + " " + sesTxt(winId == 1 ? sesLon : winId == 2 ? sesAM : sesPM) + " · LIVE" : "Next: " + nextWindow()
-        // Bias
-        string sBias = biasMode == M_FVG ? "Follows displacement FVG" : biasMode == M_MAN ? (curDir == 1 ? "▲ Bullish (manual)" : "▼ Bearish (manual)") : bias == 1 ? "▲ Bullish · " + biasWhy : bias == -1 ? "▼ Bearish · " + biasWhy : ssArmed ? "Neutral · " + ssName + " raided, waiting ▲ shift" : bsArmed ? "Neutral · " + bsName + " raided, waiting ▼ shift" : "Neutral · waiting for raid + shift"
-        color  cBias = curDir == 1 ? cBull : curDir == -1 ? cBear : color.gray
-        // HTF
-        string sHtf = not useHtf ? "off" : not htfOkTf ? "TF must be > chart" : nz(htfDir) == 1 ? "▲ bullish (" + htfTf + ")" : nz(htfDir) == -1 ? "▼ bearish (" + htfTf + ")" : "undefined"
-        // Draw on liquidity
-        string sDol = "—"
-        if T.st > 0
-            sDol := T.dolTag + " " + fp(T.dol)
-        else if curDir != 0
-            [dp, dt] = findDol(curDir, close, minFw)
-            sDol := na(dp) ? "none ≥ " + str.tostring(minFw) + " away" : dt + " " + fp(dp) + " (" + str.tostring(math.abs(dp - close), format.mintick) + " away)"
-        // Status
-        string sSt = ""
-        color  cSt = color.white
-        if T.st == 2
-            sSt := "IN " + sideTxt(T.dir) + " · SL " + fp(T.sl) + " · TP " + fp(T.tp)
-            cSt := T.dir == 1 ? cBull : cBear
-        else if T.st == 1
-            sSt := "PENDING " + sideTxt(T.dir) + " limit @ " + fp(T.entry)
-            cSt := color.orange
-        else if tradesToday >= maxPerDay
-            sSt := "Done for today (max trades)"
-            cSt := color.gray
-        else if winId != 0 and tradesWin >= maxPerWin
-            sSt := "Window done (max trades)"
-            cSt := color.gray
-        else if winId != 0 and biasMode == M_AUTO and bias == 0
-            sSt := "In window · no bias yet (needs raid + shift)"
-            cSt := color.gray
-        else if winId != 0
-            sSt := "In window · waiting for " + (curDir == 1 ? "bullish " : curDir == -1 ? "bearish " : "") + "displacement FVG"
-            cSt := color.yellow
+    // ── Window ──
+    string wSes          = winId == 1 ? sesLon : winId == 2 ? sesAM : sesPM
+    [nxName, nxMin]      = nextWindow()
+    int    leftM         = winId != 0 ? (sesEndMin(wSes) - (hour(time, tz) * 60 + minute(time, tz)) + 1440) % 1440 : 0
+    string sWin          = winId != 0 ? "● " + winName(winId) + " LIVE · " + fmtMin(leftM) + " left" : nxMin < 0 ? "No window enabled" : nxName + " · in " + fmtMin(nxMin)
+    string sWinStrip     = winId != 0 ? "● " + winName(winId) + " LIVE" : nxMin < 0 ? "No window" : "Next " + nxName
+    string tWin          = winId != 0 ? winName(winId) + " window " + sesTxt(wSes) + " New York" : nxMin < 0 ? "Enable a window in group 1" : "Next window: " + nxName + " New York"
+    color  cWinTxt       = winId != 0 ? inkUi(cPend) : pText
+
+    // ── Bias ──
+    string sBias  = biasMode == M_FVG ? "◆ FVG-LED" : curDir == 1 ? "▲ BULLISH" : curDir == -1 ? "▼ BEARISH" : "◆ NEUTRAL"
+    string sBiasS = biasMode == M_FVG ? "◆ FVG" : curDir == 1 ? "▲ BULL" : curDir == -1 ? "▼ BEAR" : "◆ NEUTRAL"
+    string sWhy   = biasMode == M_FVG ? "follows each displacement FVG" : biasMode == M_MAN ? "manual bias" : bias != 0 ? biasWhy : ssArmed ? ssName + " raided · awaiting ▲ shift" : bsArmed ? bsName + " raided · awaiting ▼ shift" : "awaiting raid + shift"
+    color  cBiasT = curDir == 1 ? inkUi(cBull) : curDir == -1 ? inkUi(cBear) : pMuted
+
+    // ── HTF filter ──
+    string sHtf = not htfOkTf ? "TF must be > chart" : nz(htfDir) == 1 ? "▲ Bullish (" + htfTf + ")" : nz(htfDir) == -1 ? "▼ Bearish (" + htfTf + ")" : "Undefined (" + htfTf + ")"
+    color  cHtf = not htfOkTf ? inkUi(cPend) : nz(htfDir) == 1 ? inkUi(cBull) : nz(htfDir) == -1 ? inkUi(cBear) : pMuted
+
+    // ── Draw on liquidity ──
+    string sDol  = "—"
+    string sDolS = "—"
+    if T.st > 0
+        sDol  := T.dolTag + " " + fp(T.dol)
+        sDolS := sDol
+    else if curDir != 0
+        [dp, dt] = findDol(curDir, close, minFw)
+        sDol  := na(dp) ? "None ≥ " + str.tostring(minFw, format.mintick) + " away" : dt + " " + fp(dp) + " · " + str.tostring(math.abs(dp - close), format.mintick) + " away"
+        sDolS := na(dp) ? "None in range" : dt + " " + fp(dp)
+
+    // ── Status ──
+    string sSt  = ""
+    color  cSt  = pMuted
+    bool   pill = false
+    if T.st == 2
+        sSt  := "● IN " + sideTxt(T.dir)
+        cSt  := T.dir == 1 ? cBull : cBear
+        pill := true
+    else if T.st == 1
+        sSt  := "◌ PENDING " + sideTxt(T.dir)
+        cSt  := cPend
+        pill := true
+    else if tradesToday >= maxPerDay
+        sSt := "Done for today · max trades"
+    else if winId != 0 and tradesWin >= maxPerWin
+        sSt := "Window complete · max trades"
+    else if winId != 0 and biasMode == M_AUTO and bias == 0
+        sSt := "In window · no bias yet"
+    else if winId != 0
+        sSt := "Scanning for " + (curDir == 1 ? "bullish " : curDir == -1 ? "bearish " : "") + "FVG"
+        cSt := pText
+    else
+        sSt := "Waiting for window"
+    color  stTxt = pill ? inkUi(cSt) : cSt
+    color  stBg  = pill ? color.new(cSt, uiDark ? 78 : 86) : na
+    float  cardRR = T.st > 0 ? (T.tp - T.entry) * T.dir / T.risk : na
+    float  openR  = T.st == 2 ? T.dir * (close - T.entry) / T.risk : na
+    string tSt    = T.st > 0 ? (T.st == 1 ? "Limit " : "Entry ") + fp(T.entry) + " · SL " + fp(T.sl) + " · TP " + fp(T.tp) + " · R:R " + str.tostring(cardRR, "0.00") : sSt
+
+    // ── Performance ──
+    string sWr   = S.n > 0 ? str.tostring(100.0 * S.w / S.n, "0.0") + "%" : "—"
+    string sPf   = S.gl > 0 ? str.tostring(S.gw / S.gl, "0.00") : S.gw > 0 ? "∞" : "—"
+    color  cNet  = S.n == 0 ? pMuted : S.net >= 0 ? inkUi(cBull) : inkUi(cBear)
+    color  cPf   = S.n == 0 ? pMuted : S.gw >= S.gl ? inkUi(cBull) : inkUi(cBear)
+    string sWarn = timeframe.in_seconds() > 300 ? "⚠ built for 1–5 min charts" : timeframe.in_seconds() < 60 ? "⚠ use 1–5 min charts" : ""
+
+    if dashLayout == L_STRIP
+        dCell(0, "◆ SB", pText, pHead, true, "ICT Silver Bullet · " + syminfo.ticker + " · " + timeframe.period)
+        dCell(1, sWinStrip, cWinTxt, na, winId != 0, tWin)
+        dCell(2, sBiasS, cBiasT, na, true, sWhy)
+        dCell(3, sSt + (T.st > 0 ? " @ " + fp(T.entry) : ""), stTxt, stBg, pill, tSt)
+        dCell(4, fr(S.net), cNet, na, true, "Net R · " + str.tostring(S.n) + " trades · win rate " + sWr + " · PF " + sPf)
+        if sWarn != ""
+            dCell(5, "⚠", inkUi(cPend), na, false, sWarn)
+    else
+        int r = 0
+        r := dHead(r, "◆ ICT SILVER BULLET", syminfo.ticker + " · " + timeframe.period)
+        r := dRow(r, "Window", sWin, cWinTxt, winId != 0, na, tWin)
+        r := dRow(r, "Bias", sBias, cBiasT, true, na, sWhy)
+        if dashLayout == L_FULL
+            r := dSub(r, sWhy)
+            if useHtf
+                r := dRow(r, "HTF filter", sHtf, cHtf, false, na, "Direction of the last structure break on " + htfTf + " (previous closed bar)")
+            r := dRow(r, "Draw on liq.", sDol, pText, false, na, "Nearest untaken liquidity in the bias direction, at least the minimum framework away")
         else
-            sSt := "Outside windows · waiting"
-            cSt := color.gray
-        // Stats
-        string sWr = S.n > 0 ? str.tostring(100.0 * S.w / S.n, "0.0") + "%" : "—"
-        string sPf = S.gl > 0 ? str.tostring(S.gw / S.gl, "0.00") : S.gw > 0 ? "∞" : "—"
-        string sBy = "Lon " + fr(SW.get(0).net) + " · AM " + fr(SW.get(1).net) + " · PM " + fr(SW.get(2).net)
-        string sWarn = timeframe.in_seconds() > 300 ? "⚠ built for 1–5 min charts" : timeframe.in_seconds() < 60 ? "⚠ use 1–5 min charts" : ""
-
-        table.cell(dash, 0, 0, "ICT Silver Bullet", text_color = color.white, text_halign = text.align_left, text_size = txtSz, bgcolor = color.new(cFvg, 35))
-        table.cell(dash, 1, 0, syminfo.ticker + " · " + timeframe.period, text_color = color.white, text_halign = text.align_left, text_size = txtSz, bgcolor = color.new(cFvg, 35))
-        dashRow(1, "Window", sWin, winId != 0 ? color.yellow : color.white)
-        dashRow(2, "Bias", sBias, cBias)
-        dashRow(3, "HTF filter", sHtf, color.white)
-        dashRow(4, "Draw on liquidity", sDol, color.white)
-        dashRow(5, "Status", sSt, cSt)
-        dashRow(6, "Today", str.tostring(tradesToday) + " / " + str.tostring(maxPerDay) + " trades", color.white)
-        dashRow(7, "Trades (W / L)", str.tostring(S.n) + "  (" + str.tostring(S.w) + " / " + str.tostring(S.l) + ")", color.white)
-        dashRow(8, "Win rate", sWr, color.white)
-        dashRow(9, "Profit factor", sPf, S.gw >= S.gl ? cBull : cBear)
-        dashRow(10, "Net R", fr(S.net), S.net >= 0 ? cBull : cBear)
-        dashRow(11, "Net R by window", sBy, color.white)
-        dashRow(12, "Last event", lastEvent, color.white)
-        dashRow(13, "", sWarn, color.orange)
+            r := dRow(r, "DOL", sDolS, pText, false, na, sDol)
+        r := dRow(r, "Status", sSt + (dashLayout == L_COMPACT and T.st > 0 ? " @ " + fp(T.entry) : ""), stTxt, pill, stBg, tSt)
+        if dashLayout == L_FULL
+            // Position card — only while an order or trade is live
+            if T.st > 0
+                r := dRow(r, T.st == 1 ? "Limit" : "Entry", fp(T.entry), pText, false, na, "")
+                r := dRow(r, "Stop", fp(T.sl), inkUi(cBear), false, na, "")
+                r := dRow(r, "Target", fp(T.tp) + " · " + T.dolTag, inkUi(cBull), false, na, "R:R " + str.tostring(cardRR, "0.00"))
+                if T.st == 2
+                    r := dRow(r, "Open P/L", fr(openR), openR >= 0 ? inkUi(cBull) : inkUi(cBear), true, na, "Unrealised, at the current price (display only)")
+                else
+                    r := dRow(r, "R:R", str.tostring(cardRR, "0.00"), pText, false, na, "")
+            if dashPerf
+                r := dSect(r, "PERFORMANCE")
+                r := dRow(r, "Today", str.tostring(tradesToday) + " / " + str.tostring(maxPerDay) + " trades", pText, false, na, "")
+                r := dRow(r, "Trades", str.tostring(S.n) + " · " + str.tostring(S.w) + "W / " + str.tostring(S.l) + "L", pText, false, na, "")
+                r := dRow(r, "Win rate", sWr, pText, false, na, "")
+                r := dRow(r, "Profit factor", sPf, cPf, false, na, "")
+                r := dRow(r, "Net R", fr(S.net), cNet, true, na, "")
+                for i = 0 to 2
+                    Stats sw = SW.get(i)
+                    r := dRow(r, "  " + winName(i + 1), fr(sw.net) + " (" + str.tostring(sw.n) + ")", sw.n == 0 ? pMuted : sw.net >= 0 ? inkUi(cBull) : inkUi(cBear), false, na, "Net R and trade count, " + winName(i + 1) + " window")
+                r := dRow(r, "Last event", lastEvent, pMuted, false, na, "")
+        else
+            r := dRow(r, "Net R", fr(S.net) + " · " + sWr + " · PF " + sPf, cNet, true, na, str.tostring(S.n) + " trades · " + str.tostring(S.w) + "W / " + str.tostring(S.l) + "L")
+        if sWarn != ""
+            r := dRow(r, "", sWarn, inkUi(cPend), false, na, "")
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ALERT CONDITIONS (simple alerts; the alert() calls above carry full details)

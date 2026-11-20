@@ -68,7 +68,9 @@ Common sequence in all 7 charts: **raid of liquidity → shift the other way (MS
 
 ## 6. Dashboard
 
-Window (live / next) · Bias + reason · HTF filter · current DOL · Status (outside windows / waiting for FVG / pending limit / in trade / done) · trades today · total trades (W/L) · **win rate** · **profit factor** · **net R** · net R per window · last event.
+Window (live with minutes left / next with countdown) · Bias + reason · HTF filter (when on) · current DOL · Status (waiting for window / scanning for FVG / pending limit / in trade / done) · position card while a trade is live (entry, stop, target, R:R or open P/L) · trades today · total trades (W/L) · **win rate** · **profit factor** · **net R** · net R per window · last event.
+
+Three layouts: **Full**, **Compact** and **Strip (one row)**. The theme follows the chart automatically (or force Dark / Light). Visual language, settings and the TradingView test checklist are in `VISUAL_GUIDE.md`.
 
 ## 7. Alerts
 
@@ -89,3 +91,5 @@ Example JSON (entry):
 ## 8. Install
 
 TradingView → Pine Editor → new indicator → paste `ict_silver_bullet_indicator.pine` → Save → Add to chart. Use a 1-minute NQ/ES chart (or 1–5m on any symbol) with enough history loaded for the stats.
+
+Updating from an earlier version: remove the old copy from the chart and add it again, because inputs were regrouped and saved settings may not map across. Then re-create your alerts, since existing alerts keep running the version they were created with.
