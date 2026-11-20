@@ -44,7 +44,7 @@ Common sequence in all 7 charts: **raid of liquidity → shift the other way (MS
 | Raid / stop raid | Trade beyond an untaken liquidity level. |
 | CISD | Bullish: close above the **open of the first candle in the down-close run** that made the raid low (re-anchored if a lower low prints). Bearish: mirror. |
 | MSS | After a raid, first close beyond the last unbroken swing high/low (3-bar pivot). |
-| Narrative DOL | The draw the bias is aiming at, chosen once when a shift sets the bias: nearest untaken non-swing level in the bias direction, at least the minimum framework from the shift bar's close. Released when price trades through it. |
+| Narrative DOL | The draw the bias is aiming at, chosen once when a shift sets the bias: nearest untaken non-swing level in the bias direction, at least the minimum framework from the shift bar's close. HTF FVGs compete unless *HTF FVGs can be the narrative DOL* is off. Levels at the same price are named together (`Lon L · ON L`). Released when price trades through it. |
 | Protected extreme | The raid low (bullish) / raid high (bearish) behind the shift that set or last re-confirmed the bias. With the hold on, a **close** beyond it sets the bias to neutral (wicks are allowed). |
 | Re-confirmation | While the bias is held: a raid on the *other* side followed by a shift in the bias direction. It keeps the narrative DOL and moves the protected extreme to the new raid extreme. |
 | Manual DOL | Bias engine option. You type a price: bias is bullish while price closes below it, bearish while above it, and the target is that price. |
@@ -68,6 +68,7 @@ Common sequence in all 7 charts: **raid of liquidity → shift the other way (MS
 - "Traded through" means beyond the level by at least one tick, the same test as a raid. Reaching the DOL only releases the hold; it does not flip the bias by itself (the DOL raid can arm the opposite shift like any raid).
 - A re-confirmation keeps the narrative DOL; it does not re-pick a nearer level.
 - Framework with the *Nearest liquidity* take profit: the framework is checked against the **DOL**, not against the nearer take-profit level, because the PDF defines it as the expected delivery, not the entry-to-exit distance. The take-profit level can therefore be closer than 10 points; use *Min reward : risk* if you want a floor.
+- **Known conflict — nearest DOL vs. HTF FVGs.** With HTF FVGs allowed as the narrative DOL (default, as specified), any unfilled HTF FVG between the shift and an old high / low or session level is nearer, so it becomes the narrative DOL; the hold is released as soon as it fills and the bias can then flip on the next raid + shift. On synthetic bars built like the three test cases this broke A and C and moved B's target to a 15m FVG; with the switch off all three behaved as described. Whether it bites on the real charts depends on whether such an FVG exists there — check the *Narrative DOL* row (or the shift-label tooltip) at the shift.
 - The hold blocks a reversal only while its DOL is untaken. A hold started earlier in the day (e.g. in the overnight) whose DOL lies beyond a later raid will treat that raid as delivery until the DOL is reached or the protected extreme is closed through.
 
 ## 5. No-repaint guarantees
@@ -124,3 +125,4 @@ Every change from the PDF-alignment update is a setting. The default is the PDF-
 | 7 | **Premium / discount filter** mode (3) | Filter stays **off** (optional); mode *Dealing range (last HTF expansion leg)* | Mode *Day range (legacy)* |
 | A | **↳ count from the latest raid extreme** (3, under *Max bars from raid to shift*) | On — the timer restarts when the raid extreme (and CISD level) re-anchors | Off — the timer counts from the first raid bar, so a re-anchored CISD could expire early |
 | B | **Resolve the fill bar with 1-minute data (chart > 1m)** (6) | On — the fill bar is replayed on 1-minute bars (no effect on a 1-minute chart) | Off — bar-level rule: fill bar can stop out but never reach the target; entry + target in one bar → not filled |
+| 4 | **↳ HTF FVGs can be the narrative DOL** (2) | On — as specified (see the conflict note in §4) | Off — narrative / setup DOL from liquidity levels only; HTF FVGs remain delivery and Nearest-liquidity TP levels |

@@ -60,6 +60,7 @@ fvgTf     = input.timeframe("15", "", options = ["15", "60"], inline = "hf", gro
 htfFvgTk  = input.int(1, "↳ min HTF FVG size (ticks)", minval = 1, group = G_LIQ)
 htfKeep   = input.int(5, "↳ keep HTF FVGs (trading days)", minval = 1, maxval = 30, group = G_LIQ)
 htfArm    = input.bool(false, "↳ HTF FVG rebalance arms a shift (like a raid)", group = G_LIQ, tooltip = "On: price trading into an HTF FVG arms a CISD / MSS in the FVG's direction exactly like a raid does (a bearish FVG above arms a bearish shift, a bullish FVG below a bullish shift). The hold rules apply to it like to a raid.\nOff: an HTF FVG is only a DOL candidate.")
+htfNarr   = input.bool(true, "↳ HTF FVGs can be the narrative DOL", group = G_LIQ, tooltip = "On: HTF FVGs compete with the other non-swing levels for the narrative DOL (and the setup DOL when no narrative is set). The nearest one wins, so an unfilled HTF FVG between price and an old high / low or session level becomes the DOL, and the hold is released when it fills.\nOff: the narrative DOL is picked among liquidity levels only (daily, weekly, session, overnight, NWOG). HTF FVGs still count as taken liquidity and as Nearest-liquidity take-profit levels.")
 
 G_BIAS    = "3 · Bias (direction)"
 M_AUTO    = "Raid + shift (CISD/MSS)"
@@ -67,7 +68,7 @@ M_FVG     = "Displacement FVG direction"
 M_MAN     = "Manual"
 M_MDOL    = "Manual DOL"
 biasMode  = input.string(M_AUTO, "Bias engine", options = [M_AUTO, M_FVG, M_MAN, M_MDOL], group = G_BIAS, tooltip = "Raid + shift: bias is set after liquidity is raided on one side and price shifts the other way (CISD or MSS) – the pattern in every PDF example.\nDisplacement FVG direction: any displacement FVG in the window sets direction.\nManual: you choose the bias.\nManual DOL: you type the price you expect to be drawn to; bias = the side of price it is on, TP = that price.")
-holdBias  = input.bool(true, "Hold bias until DOL", group = G_BIAS, tooltip = "On (PDF): when a shift sets the bias, the raid extreme becomes the protected extreme and the nearest untaken non-swing level in that direction (daily, weekly, session, overnight, NWOG, HTF FVG), at least the minimum framework from the shift close, becomes the narrative DOL. Until that DOL is traded through, liquidity taken on the way is delivery: raids on that side cannot arm the opposite shift, raids on the other side can only re-confirm the bias and move the protected extreme. A close beyond the protected extreme sets the bias to neutral.\nOff: any raid + shift flips the bias at once (previous behaviour).")
+holdBias  = input.bool(true, "Hold bias until DOL", group = G_BIAS, tooltip = "On (PDF): when a shift sets the bias, the raid extreme becomes the protected extreme and the nearest untaken non-swing level in that direction (daily, weekly, session, overnight, NWOG and, unless switched off in group 2, HTF FVG), at least the minimum framework from the shift close, becomes the narrative DOL. Until that DOL is traded through, liquidity taken on the way is delivery: raids on that side cannot arm the opposite shift, raids on the other side can only re-confirm the bias and move the protected extreme. A close beyond the protected extreme sets the bias to neutral.\nOff: any raid + shift flips the bias at once (previous behaviour).")
 shiftType = input.string("CISD or MSS", "Shift confirmation", options = ["CISD or MSS", "CISD only", "MSS only"], group = G_BIAS, tooltip = "CISD: close beyond the open of the candle run that made the raid extreme.\nMSS: close beyond the last unbroken swing high / low.")
 mssLen    = input.int(3, "MSS swing strength (bars each side)", minval = 1, maxval = 20, group = G_BIAS)
 raidMax   = input.int(60, "Max bars from raid to shift", minval = 3, maxval = 500, group = G_BIAS, tooltip = "A raid that is not followed by a shift within this many bars is forgotten.")
@@ -486,8 +487,10 @@ addLevel(float px, bool isHi, string tag, int kind, int fromT) =>
         pool.push(Liq.new(px, isHi, tag, kind, bar_index, dayNum, ln, lb))
 
 // Nearest untaken level in direction `dir`, at least `minDist` away from `fromPx`.
-// withSw: swing levels count · sideOnly: only buy-side levels for dir 1, sell-side for dir -1
-findDol(int dir, float fromPx, float minDist, bool withSw, bool sideOnly) =>
+// withSw: swing levels count · withHtf: HTF FVG levels count
+// sideOnly: only buy-side levels for dir 1, sell-side for dir -1; levels at the
+// same price are then named together (e.g. "Lon L · ON L")
+findDol(int dir, float fromPx, float minDist, bool withSw, bool sideOnly, bool withHtf) =>
     float  best = na
     string tag  = ""
     int    n    = pool.size()
@@ -495,10 +498,13 @@ findDol(int dir, float fromPx, float minDist, bool withSw, bool sideOnly) =>
         for i = 0 to n - 1
             Liq   lv   = pool.get(i)
             float dist = (lv.price - fromPx) * dir
-            if (lv.kind != K_SW or withSw) and (not sideOnly or lv.isHigh == (dir == 1)) and dist > 0 and dist >= minDist
-                if na(best) or dist < (best - fromPx) * dir
+            if (lv.kind != K_SW or withSw) and (lv.kind != K_HTF or withHtf) and (not sideOnly or lv.isHigh == (dir == 1)) and dist > 0 and dist >= minDist
+                float bd = (best - fromPx) * dir
+                if na(best) or dist < bd
                     best := lv.price
                     tag  := lv.tag
+                else if sideOnly and dist == bd and not str.contains(tag, lv.tag)
+                    tag += " · " + lv.tag
     [best, tag]
 
 pushSess(Sess s) =>
@@ -983,7 +989,7 @@ if barstate.isconfirmed
         biasT   := time
         protPx  := ssLow
         if not reUp
-            [nuP, nuT] = findDol(1, close, minFw, false, true)
+            [nuP, nuT] = findDol(1, close, minFw, false, true, htfNarr)
             narrDir  := na(nuP) ? 0 : 1
             narrPx   := nuP
             narrTag  := nuT
@@ -998,7 +1004,7 @@ if barstate.isconfirmed
         biasT   := time
         protPx  := bsHigh
         if not reDn
-            [ndP, ndT] = findDol(-1, close, minFw, false, true)
+            [ndP, ndT] = findDol(-1, close, minFw, false, true, htfNarr)
             narrDir  := na(ndP) ? 0 : -1
             narrPx   := ndP
             narrTag  := ndT
@@ -1144,7 +1150,7 @@ if barstate.isconfirmed
             dol    := narrPx
             dolTag := narrTag
         else
-            [sP, sT] = findDol(fDir, ent, fwSrch, newTp ? false : swingDol, newTp)
+            [sP, sT] = findDol(fDir, ent, fwSrch, newTp ? false : swingDol, newTp, not newTp or htfNarr)
             dol    := sP
             dolTag := sT
         // DOL inside the framework → no setup (never a silent switch to a farther level)
@@ -1154,7 +1160,7 @@ if barstate.isconfirmed
         float  tpLvl = dol
         string tpTag = dolTag
         if tpMode == T_NEAR and fwOK
-            [qP, qT] = findDol(fDir, ent, fwSrch, true, true)
+            [qP, qT] = findDol(fDir, ent, fwSrch, true, true, true)
             if not na(qP) and (qP - dol) * fDir < 0
                 tpLvl := qP
                 tpTag := qT
@@ -1392,7 +1398,7 @@ if barstate.islast and showDash
         tDol  := "Draw on liquidity of the live order / trade"
     else if curDir != 0
         bool newTpD = tpMode == T_NARR or tpMode == T_NEAR
-        [dp, dt] = findDol(curDir, close, minFw, newTpD ? false : swingDol, newTpD)
+        [dp, dt] = findDol(curDir, close, minFw, newTpD ? false : swingDol, newTpD, not newTpD or htfNarr)
         sDol  := na(dp) ? "None ≥ " + str.tostring(minFw, format.mintick) + " away" : dt + " " + fp(dp) + " · " + str.tostring(math.abs(dp - close), format.mintick) + " away"
         sDolS := na(dp) ? "None in range" : dt + " " + fp(dp)
         if biasMode == M_AUTO and narrNote != ""
