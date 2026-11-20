@@ -7,8 +7,9 @@
 //  Visual guide: pine/VISUAL_GUIDE.md (visual language, settings, test checklist)
 //
 //  Sequence    : 1. liquidity raid (PDH/PDL, session H/L, swing H/L ...)
-//                2. shift the other way (CISD or MSS)            → bias
-//                3. opposite-side liquidity                       → draw on liquidity (DOL)
+//                2. shift the other way (CISD or MSS)            → bias + protected extreme
+//                3. opposite-side liquidity                       → narrative draw on liquidity (DOL);
+//                   the bias is held until the DOL is traded through or a close breaks the protected extreme
 //                4. Silver Bullet window (03-04 / 10-11 / 14-15 New York)
 //                5. displacement FVG toward the DOL               → setup (limit order)
 //                6. price rebalances the FVG                      → entry
@@ -48,30 +49,45 @@ sesAsia   = input.session("2000-0000", "↳ Asia", group = G_LIQ)
 sesLdn    = input.session("0200-0500", "↳ London", group = G_LIQ)
 sesNyAm   = input.session("0930-1200", "↳ NY AM", group = G_LIQ)
 sesNyPm   = input.session("1330-1600", "↳ NY PM", group = G_LIQ)
+useOn     = input.bool(true, "↳ Overnight", inline = "on", group = G_LIQ)
+sesOn     = input.session("1800-0930", "", inline = "on", group = G_LIQ, tooltip = "PDF charts use the overnight session low as a draw. Its high / low become ON H / ON L when it ends at 09:30 New York.\nOff: not tracked (previous behaviour).")
 sessKeep  = input.int(2, "↳ keep session & swing levels (trading days)", minval = 1, maxval = 10, group = G_LIQ)
 useSwing  = input.bool(true, "Intraday swing highs / lows (engineered liquidity)", group = G_LIQ)
 swLen     = input.int(10, "↳ swing strength (bars each side)", minval = 2, maxval = 50, group = G_LIQ, tooltip = "A swing is confirmed only after this many bars close on its right side (no repaint).")
-swingDol  = input.bool(false, "↳ swings may also be the DOL target", group = G_LIQ, tooltip = "Off: swing highs/lows count as raids (for bias) but the target is a daily, weekly, session or NWOG level.")
+swingDol  = input.bool(false, "↳ swings may also be the DOL target", group = G_LIQ, tooltip = "Used by the legacy take-profit mode (and Fixed R) only. Off: swing highs/lows count as raids (for bias) but the target is a non-swing level.\nThe Narrative DOL never uses swings; the Nearest-liquidity take profit always includes them.")
+useHtfFvg = input.bool(true, "Higher-timeframe FVGs (inefficiencies)", inline = "hf", group = G_LIQ, tooltip = "PDF: higher-timeframe inefficiencies are a draw on liquidity. Every unfilled FVG on this timeframe, taken from closed HTF bars only (no repaint), is a DOL candidate at its near edge: the bottom of a bearish FVG above price, the top of a bullish FVG below. Price trading through that edge takes it.\nOff: not used (previous behaviour).")
+fvgTf     = input.timeframe("15", "", options = ["15", "60"], inline = "hf", group = G_LIQ)
+htfFvgTk  = input.int(1, "↳ min HTF FVG size (ticks)", minval = 1, group = G_LIQ)
+htfKeep   = input.int(5, "↳ keep HTF FVGs (trading days)", minval = 1, maxval = 30, group = G_LIQ)
+htfArm    = input.bool(false, "↳ HTF FVG rebalance arms a shift (like a raid)", group = G_LIQ, tooltip = "On: price trading into an HTF FVG arms a CISD / MSS in the FVG's direction exactly like a raid does (a bearish FVG above arms a bearish shift, a bullish FVG below a bullish shift). The hold rules apply to it like to a raid.\nOff: an HTF FVG is only a DOL candidate.")
+htfNarr   = input.bool(true, "↳ HTF FVGs can be the narrative DOL", group = G_LIQ, tooltip = "On: HTF FVGs compete with the other non-swing levels for the narrative DOL (and the setup DOL when no narrative is set). The nearest one wins, so an unfilled HTF FVG between price and an old high / low or session level becomes the DOL, and the hold is released when it fills.\nOff: the narrative DOL is picked among liquidity levels only (daily, weekly, session, overnight, NWOG). HTF FVGs still count as taken liquidity and as Nearest-liquidity take-profit levels.")
 
 G_BIAS    = "3 · Bias (direction)"
 M_AUTO    = "Raid + shift (CISD/MSS)"
 M_FVG     = "Displacement FVG direction"
 M_MAN     = "Manual"
-biasMode  = input.string(M_AUTO, "Bias engine", options = [M_AUTO, M_FVG, M_MAN], group = G_BIAS, tooltip = "Raid + shift: bias flips only after liquidity is raided on one side and price shifts the other way (CISD or MSS) – the pattern in every PDF example.\nDisplacement FVG direction: any displacement FVG in the window sets direction.\nManual: you choose the bias.")
+M_MDOL    = "Manual DOL"
+biasMode  = input.string(M_AUTO, "Bias engine", options = [M_AUTO, M_FVG, M_MAN, M_MDOL], group = G_BIAS, tooltip = "Raid + shift: bias is set after liquidity is raided on one side and price shifts the other way (CISD or MSS) – the pattern in every PDF example.\nDisplacement FVG direction: any displacement FVG in the window sets direction.\nManual: you choose the bias.\nManual DOL: you type the price you expect to be drawn to; bias = the side of price it is on, TP = that price.")
+holdBias  = input.bool(true, "Hold bias until DOL", group = G_BIAS, tooltip = "On (PDF): when a shift sets the bias, the raid extreme becomes the protected extreme and the nearest untaken non-swing level in that direction (daily, weekly, session, overnight, NWOG and, unless switched off in group 2, HTF FVG), at least the minimum framework from the shift close, becomes the narrative DOL. Until that DOL is traded through, liquidity taken on the way is delivery: raids on that side cannot arm the opposite shift, raids on the other side can only re-confirm the bias and move the protected extreme. A close beyond the protected extreme sets the bias to neutral.\nOff: any raid + shift flips the bias at once (previous behaviour).")
 shiftType = input.string("CISD or MSS", "Shift confirmation", options = ["CISD or MSS", "CISD only", "MSS only"], group = G_BIAS, tooltip = "CISD: close beyond the open of the candle run that made the raid extreme.\nMSS: close beyond the last unbroken swing high / low.")
 mssLen    = input.int(3, "MSS swing strength (bars each side)", minval = 1, maxval = 20, group = G_BIAS)
 raidMax   = input.int(60, "Max bars from raid to shift", minval = 3, maxval = 500, group = G_BIAS, tooltip = "A raid that is not followed by a shift within this many bars is forgotten.")
+raidReset = input.bool(true, "↳ count from the latest raid extreme", group = G_BIAS, tooltip = "On: the timer restarts whenever price makes a new extreme beyond the raid, where the CISD level is re-anchored too.\nOff: the timer counts from the first raid bar (previous behaviour).")
 raidClose = input.bool(false, "Raid must close back inside the level", group = G_BIAS, tooltip = "Off: a wick through the level is a raid. On: the raid candle must also close back on the other side.")
 resetBias = input.bool(true, "Reset bias at new trading day", group = G_BIAS)
 manualDir = input.string("Bullish", "Manual bias", options = ["Bullish", "Bearish"], group = G_BIAS, tooltip = "Used only when Bias engine = Manual.")
-useHtf    = input.bool(false, "HTF order-flow filter", inline = "htf", group = G_BIAS, tooltip = "Only trade in the direction of the last structure break on the higher timeframe (previous closed HTF bar, no repaint).")
+mDolPx    = input.float(0.0, "Manual DOL price", minval = 0.0, group = G_BIAS, tooltip = "Used only when Bias engine = Manual DOL. Bullish while price closes below this price, bearish while it closes above, TP = this price. 0 = no bias.")
+useHtf    = input.bool(false, "HTF order-flow filter", inline = "htf", group = G_BIAS, tooltip = "Only trade in the direction of the last structure break on the higher timeframe (previous closed HTF bar, no repaint). This timeframe also defines the dealing range of the premium / discount filter.")
 htfTf     = input.timeframe("60", "", inline = "htf", group = G_BIAS)
-usePD     = input.bool(false, "Premium / discount filter (day range)", group = G_BIAS, tooltip = "Longs only from the discount half and shorts only from the premium half of the current trading day's range.")
+PD_DR     = "Dealing range (last HTF expansion leg)"
+PD_DAY    = "Day range (legacy)"
+usePD     = input.bool(false, "Premium / discount filter", inline = "pd", group = G_BIAS, tooltip = "Optional. Longs only from discount (entry at or below 0.5), shorts only from premium (entry at or above 0.5).\nDealing range (PDF: retrace into premium of the dealing range, 0.5 of the last expansion leg): the last expansion leg on the HTF timeframe above, from closed HTF bars only. After a bullish structure break: last swing low → highest high since. After a bearish break: last swing high → lowest low since.\nDay range (legacy): the current trading day's high-low range.")
+pdMode    = input.string(PD_DR, "", options = [PD_DR, PD_DAY], inline = "pd", group = G_BIAS)
 
 G_SET      = "4 · FVG setup & entry"
 dispMult   = input.float(1.0, "Displacement: middle candle body ≥ × ATR(14)", minval = 0.0, step = 0.1, group = G_SET, tooltip = "ATR is read before the displacement candle, so the move itself does not inflate it.")
 minFvgTk   = input.int(1, "Min FVG size (ticks)", minval = 1, group = G_SET)
-fvgAll3    = input.bool(false, "All 3 FVG candles must be inside the window", group = G_SET, tooltip = "Off: the FVG counts when its 3rd candle closes inside the window.")
+fvgAll3    = input.bool(true, "All 3 FVG candles must be inside the window", group = G_SET, tooltip = "On (PDF: the FVG is formed within the window): candles 1, 2 and 3 must all be inside the window.\nOff: the FVG counts when its 3rd candle closes inside the window (previous default).")
 E_EDGE     = "FVG near edge (first touch)"
 E_CE       = "FVG 50% (CE)"
 E_FAR      = "FVG far edge"
@@ -86,16 +102,21 @@ S_FAR     = "Beyond FVG far edge"
 slMode    = input.string(S_C1, "Stop loss", options = [S_C1, S_SWING, S_FAR], group = G_RISK)
 slSwingLb = input.int(10, "↳ swing lookback (bars)", minval = 3, maxval = 100, group = G_RISK)
 slBufTk   = input.int(1, "↳ stop buffer (ticks)", minval = 0, group = G_RISK)
-T_DOL     = "Draw on liquidity"
+T_NARR    = "Narrative DOL"
+T_NEAR    = "Nearest liquidity incl. swings, capped at narrative DOL"
+T_DOL     = "Nearest level ≥ framework (legacy)"
 T_R       = "Fixed R multiple"
-tpMode    = input.string(T_DOL, "Take profit", options = [T_DOL, T_R], group = G_RISK)
+tpMode    = input.string(T_NARR, "Take profit", options = [T_NARR, T_NEAR, T_DOL, T_R], group = G_RISK, tooltip = "Narrative DOL (PDF): the target is the DOL the bias is drawn to (set at the shift; with Manual DOL the typed price). If no narrative DOL is set, the nearest untaken non-swing level beyond the entry.\nNearest liquidity: the first untaken level on the way, swings included, never beyond the narrative DOL.\nNearest level ≥ framework (legacy): previous behaviour; swings only if 'swings may also be the DOL target' is on.\nFixed R multiple: entry ± R × risk (the DOL still has to exist).")
 tpR       = input.float(2.0, "↳ R multiple", minval = 0.5, step = 0.25, group = G_RISK)
 tpOffTk   = input.int(0, "↳ front-run the DOL by (ticks)", minval = 0, group = G_RISK)
 minRR     = input.float(0.0, "Min reward : risk (0 = off)", minval = 0.0, step = 0.25, group = G_RISK)
 A_AUTO    = "Auto"
 A_IDX     = "Index / futures (points)"
 A_FX      = "Forex (pips)"
-fwAsset   = input.string(A_AUTO, "Min framework unit", options = [A_AUTO, A_IDX, A_FX], group = G_RISK, tooltip = "PDF: minimum 10 points (40 ticks) for indices and 15 pips for forex, measured from the entry to the draw on liquidity. Auto = pips on forex symbols, points on everything else.")
+fwAsset   = input.string(A_AUTO, "Min framework unit", options = [A_AUTO, A_IDX, A_FX], group = G_RISK, tooltip = "PDF: minimum 10 points (40 ticks) for indices and 15 pips for forex as the best-case expected delivery toward the draw on liquidity (see 'Framework measured'). Auto = pips on forex symbols, points on everything else.")
+FW_FAR    = "FVG far edge → DOL · skip if inside"
+FW_ENT    = "Entry → DOL · use a farther level (legacy)"
+fwMode    = input.string(FW_FAR, "Framework measured", options = [FW_FAR, FW_ENT], group = G_RISK, tooltip = "FVG far edge (PDF: best-case expected delivery, not the entry-to-exit distance): measured from the far edge of the FVG to the setup's DOL. If the DOL is inside the framework the setup is skipped.\nEntry (legacy): measured from the entry, and levels inside the framework are passed over for the next level beyond (previous behaviour).\nWith 'Nearest liquidity' take profit the framework is checked against the DOL, not the nearer take-profit level.")
 fwPts     = input.float(10.0, "↳ indices: min points", minval = 0.0, group = G_RISK)
 fwPips    = input.float(15.0, "↳ forex: min pips", minval = 0.0, group = G_RISK)
 pipSize   = input.float(0.0, "↳ pip size (0 = auto)", minval = 0.0, group = G_RISK)
@@ -109,6 +130,7 @@ flatM     = input.int(0, ":", minval = 0, maxval = 59, inline = "flat", group = 
 B_SL      = "Stop first (conservative)"
 B_TP      = "Target first"
 bothHit   = input.string(B_SL, "Stop & target hit in the same bar", options = [B_SL, B_TP], group = G_MGT)
+ltfFill   = input.bool(true, "Resolve the fill bar with 1-minute data (chart > 1m)", group = G_MGT, tooltip = "On a chart above 1 minute, the bar that reaches the limit order is replayed on its 1-minute bars: target first → not filled; entry first → filled, then stop and target are checked on the following 1-minute bars (entry and target, or entry and stop, in the same 1-minute bar are resolved conservatively).\nOff, on a 1-minute chart, or without 1-minute data: bar-level rule (entry and target in the same bar → not filled; the fill bar can stop out but cannot reach the target).")
 
 // ─────────────────────────────────────────────────────────────────────────────
 // INPUTS — DISPLAY (groups 7–11). Visual only: never read by the engine.
@@ -131,6 +153,7 @@ lvDay     = input.bool(true, "Daily", inline = "lk1", group = G_LVL)
 lvWeek    = input.bool(true, "Weekly", inline = "lk1", group = G_LVL)
 lvSess    = input.bool(true, "Session", inline = "lk1", group = G_LVL)
 lvNwog    = input.bool(true, "NWOG", inline = "lk2", group = G_LVL)
+lvHtf     = input.bool(true, "HTF FVG", inline = "lk2", group = G_LVL)
 showSwLn  = input.bool(false, "Swings", inline = "lk2", group = G_LVL, tooltip = "Choose which level types are drawn. Swing levels are numerous and short-lived, so they are hidden by default.")
 lvExtend  = input.string(X_SHORT, "Line length", options = [X_SHORT, X_RIGHT], group = G_LVL)
 lvHistory = input.string(H_KEEP, "Swept / expired levels", options = [H_KEEP, H_REMOVE], group = G_LVL, tooltip = "Keep, faded: swept levels stay as faint dashed lines with their tag at the sweep. Remove: deleted from the chart once swept or expired (cleanest).")
@@ -195,13 +218,18 @@ K_DAY  = 0     // previous / old daily high-low
 K_WEEK = 1     // previous / old weekly high-low
 K_SESS = 2     // previous session high-low
 K_NWOG = 3     // new week opening gap edges
-K_SW   = 4     // intraday swing high-low
+K_HTF  = 4     // higher-timeframe FVG (near edge)
+K_SW   = 5     // intraday swing high-low
 
 tick  = syminfo.mintick
 barMs = timeframe.in_seconds() * 1000
 isFx  = fwAsset == A_FX or (fwAsset == A_AUTO and syminfo.type == "forex")
 pip   = pipSize > 0 ? pipSize : syminfo.type == "forex" ? tick * 10 : tick
 minFw = isFx ? fwPips * pip : fwPts          // minimum framework in price units
+
+// HTF FVG level tag: "15" → "15m FVG", "60" → "1H FVG"
+int    fvgTfSec = timeframe.in_seconds(fvgTf)
+string fvgTag   = (fvgTfSec < 3600 ? str.tostring(int(fvgTfSec / 60)) + "m" : str.tostring(int(fvgTfSec / 3600)) + "H") + " FVG"
 
 // ─────────────────────────────────────────────────────────────────────────────
 // THEME & STYLE (presentation only)
@@ -265,6 +293,7 @@ type Trade
     float  tp      = na
     float  dol     = na
     string dolTag  = ""
+    string tpTag   = ""    // tag of the level the take profit sits on
     float  risk    = na
     float  fTop    = na
     float  fBot    = na
@@ -297,6 +326,7 @@ var Sess         sAsia = Sess.new("Asia")
 var Sess         sLdn  = Sess.new("Lon")
 var Sess         sNyAm = Sess.new("NYAM")
 var Sess         sNyPm = Sess.new("NYPM")
+var Sess         sOn   = Sess.new("ON")
 var Trade        T     = Trade.new()
 var Stats        S     = Stats.new()
 var array<Stats> SW    = array.from(Stats.new(), Stats.new(), Stats.new())
@@ -328,6 +358,12 @@ var float  bsHigh      = na
 var string bsName      = ""
 var float  cisdDn      = na
 var int    cisdDnT     = na
+var int    narrDir     = 0       // direction of the narrative DOL (0 = none / released)
+var float  narrPx      = na      // narrative DOL price, fixed when the shift sets the bias
+var string narrTag     = ""
+var string narrNote    = ""      // why there is no narrative DOL (reached / none found)
+var float  protPx      = na      // protected extreme: raid low (bullish) / raid high (bearish)
+var int    lastHfT     = 0       // open time of the last HTF bar checked for an FVG
 
 var int    lastDir     = 0
 var float  dnRunOpen   = na
@@ -368,8 +404,8 @@ fmtMin(int m) =>
 // ─────────────────────────────────────────────────────────────────────────────
 // Visual hierarchy: weekly (2 px) › daily › NWOG › session (lighter) › swing (dotted)
 // Active = solid · swept = dashed + faded · expired = faded (or removed)
-lvVisible(int kind) => showLiq and (kind == K_DAY ? lvDay : kind == K_WEEK ? lvWeek : kind == K_SESS ? lvSess : kind == K_NWOG ? lvNwog : showSwLn)
-lvTransp(int kind) => kind == K_SW ? 50 : kind == K_SESS ? 35 : kind == K_NWOG ? 10 : 0
+lvVisible(int kind) => showLiq and (kind == K_DAY ? lvDay : kind == K_WEEK ? lvWeek : kind == K_SESS ? lvSess : kind == K_NWOG ? lvNwog : kind == K_HTF ? lvHtf : showSwLn)
+lvTransp(int kind) => kind == K_SW ? 50 : kind == K_SESS or kind == K_HTF ? 35 : kind == K_NWOG ? 10 : 0
 lvTxt(string tag, float px) => lvPrice ? tag + " " + fp(px) : tag
 
 // New level drawing → [line, label]
@@ -448,8 +484,11 @@ addLevel(float px, bool isHi, string tag, int kind, int fromT) =>
             lb := l2
         pool.push(Liq.new(px, isHi, tag, kind, bar_index, dayNum, ln, lb))
 
-// Nearest untaken level in direction `dir`, at least `minDist` away from `fromPx`
-findDol(int dir, float fromPx, float minDist) =>
+// Nearest untaken level in direction `dir`, at least `minDist` away from `fromPx`.
+// withSw: swing levels count · withHtf: HTF FVG levels count
+// sideOnly: only buy-side levels for dir 1, sell-side for dir -1; levels at the
+// same price are then named together (e.g. "Lon L · ON L")
+findDol(int dir, float fromPx, float minDist, bool withSw, bool sideOnly, bool withHtf) =>
     float  best = na
     string tag  = ""
     int    n    = pool.size()
@@ -457,10 +496,13 @@ findDol(int dir, float fromPx, float minDist) =>
         for i = 0 to n - 1
             Liq   lv   = pool.get(i)
             float dist = (lv.price - fromPx) * dir
-            if (lv.kind != K_SW or swingDol) and dist > 0 and dist >= minDist
-                if na(best) or dist < (best - fromPx) * dir
+            if (lv.kind != K_SW or withSw) and (lv.kind != K_HTF or withHtf) and (not sideOnly or lv.isHigh == (dir == 1)) and dist > 0 and dist >= minDist
+                float bd = (best - fromPx) * dir
+                if na(best) or dist < bd
                     best := lv.price
                     tag  := lv.tag
+                else if sideOnly and dist == bd and not str.contains(tag, lv.tag)
+                    tag += " · " + lv.tag
     [best, tag]
 
 pushSess(Sess s) =>
@@ -507,13 +549,13 @@ method add(Stats s, float r) =>
 sigText(Trade t, bool filled) =>
     string arw = t.dir == 1 ? "▲" : "▼"
     string act = t.dir == 1 ? "BUY" : "SELL"
-    sigStyle == SG_ARROW ? arw : sigStyle == SG_COMPACT ? arw + " " + act : arw + " " + act + (filled ? "" : " LIMIT") + " · " + winName(t.win) + " → " + t.dolTag
+    sigStyle == SG_ARROW ? arw : sigStyle == SG_COMPACT ? arw + " " + act : arw + " " + act + (filled ? "" : " LIMIT") + " · " + winName(t.win) + " → " + t.tpTag
 
 tradeTip(Trade t, string state) =>
     float rr = (t.tp - t.entry) * t.dir / t.risk
-    "Silver Bullet " + winName(t.win) + " · " + sideTxt(t.dir) + "\n" + state + "\n\nEntry " + fp(t.entry) + "\nStop " + fp(t.sl) + "\nTarget " + fp(t.tp) + "\nDOL " + t.dolTag + " " + fp(t.dol) + "\nR:R " + str.tostring(rr, "0.00")
+    "Silver Bullet " + winName(t.win) + " · " + sideTxt(t.dir) + "\n" + state + "\n\nEntry " + fp(t.entry) + "\nStop " + fp(t.sl) + "\nTarget " + fp(t.tp) + (t.tpTag != t.dolTag ? " · " + t.tpTag : "") + "\nDOL " + t.dolTag + " " + fp(t.dol) + "\nR:R " + str.tostring(rr, "0.00")
 
-shortWhy(string why) => why == "window ended" ? "window ended" : why == "target reached before entry" ? "DOL hit first" : why == "bias changed" ? "bias flip" : why == "replaced by newer FVG" ? "replaced" : why
+shortWhy(string why) => why == "window ended" ? "window ended" : why == "target reached before entry" ? "DOL hit first" : why == "bias changed" ? "bias flip" : why == "bias invalidated" ? "bias void" : why == "replaced by newer FVG" ? "replaced" : why
 
 method extendTo(Trade t, int x) =>
     if not na(t.bxFvg)
@@ -605,24 +647,51 @@ fire(Trade t, string ev, float px, float r, string note) =>
         m += (na(r) ? "" : " · " + fr(r)) + (note == "" ? "" : " · " + note)
     alert(m, alert.freq_once_per_bar_close)
 
-// HTF structure direction of the previous CLOSED HTF bar (no repaint)
+// HTF order flow and dealing range of the previous CLOSED HTF bar (no repaint):
+// [direction of the last structure break, last expansion leg high, leg low].
+// The leg starts at the break: bullish = last swing low → highest high since,
+// bearish = last swing high → lowest low since.
 htfStruct() =>
     float ph = ta.pivothigh(high, 2, 2)
     float pl = ta.pivotlow(low, 2, 2)
-    var float hiLvl = na
-    var float loLvl = na
-    var int   dir   = 0
+    var float hiLvl  = na
+    var float loLvl  = na
+    var int   dir    = 0
+    var float lastPH = na
+    var float lastPL = na
+    var float legHi  = na
+    var float legLo  = na
     if not na(ph)
-        hiLvl := ph
+        hiLvl  := ph
+        lastPH := ph
     if not na(pl)
-        loLvl := pl
+        loLvl  := pl
+        lastPL := pl
     if not na(hiLvl) and close > hiLvl
         dir   := 1
         hiLvl := na
+        legLo := nz(lastPL, low)
+        legHi := high
     if not na(loLvl) and close < loLvl
         dir   := -1
         loLvl := na
-    dir[1]
+        legHi := nz(lastPH, high)
+        legLo := low
+    if dir == 1 and not na(legHi)
+        legHi := math.max(legHi, high)
+    if dir == -1 and not na(legLo)
+        legLo := math.min(legLo, low)
+    [dir[1], legHi[1], legLo[1]]
+
+// FVG completed by the previous CLOSED bar of the requested timeframe (no repaint):
+// [direction (1 bull / -1 bear / 0), top, bottom, open time of that bar, open time of its candle 1]
+htfFvgSrc() =>
+    bool  bu  = low > high[2]
+    bool  be  = high < low[2]
+    int   d   = bu ? 1 : be ? -1 : 0
+    float top = bu ? low : be ? low[2] : na
+    float bot = bu ? high[2] : be ? high : na
+    [d[1], top[1], bot[1], time[1], time[3]]
 
 // ─────────────────────────────────────────────────────────────────────────────
 // PER-BAR SERIES (computed on every bar for consistency)
@@ -638,6 +707,7 @@ bool inAsia = not na(time(timeframe.period, sesAsia, tz))
 bool inLdn  = not na(time(timeframe.period, sesLdn, tz))
 bool inNyAm = not na(time(timeframe.period, sesNyAm, tz))
 bool inNyPm = not na(time(timeframe.period, sesNyPm, tz))
+bool inOn   = not na(time(timeframe.period, sesOn, tz))
 t930        = time(timeframe.period, "0930-0931", tz)
 bool is930  = not na(t930) and na(t930[1])
 
@@ -658,7 +728,21 @@ bool  bullFvg = low > high[2] and math.round((low - high[2]) / tick) >= minFvgTk
 bool  bearFvg = high < low[2] and math.round((low[2] - high) / tick) >= minFvgTk and body1 < 0 and -body1 >= dispMult * nz(atr14[2])
 
 bool htfOkTf = timeframe.in_seconds(htfTf) > timeframe.in_seconds()
-int  htfDir  = request.security(syminfo.tickerid, htfTf, htfStruct(), lookahead = barmerge.lookahead_on)
+[htfDir, drHi, drLo] = request.security(syminfo.tickerid, htfTf, htfStruct(), lookahead = barmerge.lookahead_on)
+float drMid  = (drHi + drLo) / 2          // dealing-range equilibrium (na until the first HTF break)
+
+// Higher-timeframe FVGs: values of the previous closed HTF bar (lookahead_on + [1] → no repaint)
+bool fvgOkTf = timeframe.in_seconds(fvgTf) > timeframe.in_seconds()
+[hfDir, hfTop, hfBot, hfT, hfT1] = request.security(syminfo.tickerid, fvgTf, htfFvgSrc(), lookahead = barmerge.lookahead_on)
+
+// 1-minute bars inside the current chart bar, to resolve the fill bar when the chart is above 1m.
+// On 1m (or seconds) charts the chart's own timeframe is requested, which is always valid, and not used.
+string ltfTf = timeframe.in_seconds() > 60 ? "1" : timeframe.period
+[ltH, ltL] = request.security_lower_tf(syminfo.tickerid, ltfTf, [high, low])
+bool   ltfOn = ltfFill and timeframe.in_seconds() > 60 and ltH.size() > 0 and ltL.size() == ltH.size()
+
+// Manual DOL bias: bullish while price closes below the typed level, bearish while above
+int  mdDir   = mDolPx > 0 ? (close < mDolPx ? 1 : close > mDolPx ? -1 : 0) : 0
 
 // Alert flags for alertcondition()
 bool evSetup = false
@@ -677,10 +761,15 @@ if barstate.isconfirmed
         dayNum      += 1
         tradesToday := 0
         if resetBias
-            bias    := 0
-            biasWhy := ""
-            ssArmed := false
-            bsArmed := false
+            bias     := 0
+            biasWhy  := ""
+            ssArmed  := false
+            bsArmed  := false
+            narrDir  := 0
+            narrPx   := na
+            narrTag  := ""
+            narrNote := ""
+            protPx   := na
         if useDaily and not na(dHi)
             for lv in pool
                 if lv.kind == K_DAY
@@ -738,6 +827,7 @@ if barstate.isconfirmed
     bool eL = sLdn.track(inLdn)
     bool eM = sNyAm.track(inNyAm)
     bool eP = sNyPm.track(inNyPm)
+    bool eO = sOn.track(inOn)
     if useSess
         if eA
             pushSess(sAsia)
@@ -747,6 +837,8 @@ if barstate.isconfirmed
             pushSess(sNyAm)
         if eP
             pushSess(sNyPm)
+        if eO and useOn
+            pushSess(sOn)
 
     // ── 3. Swing liquidity & structure swings (confirmed pivots only) ─────
     if useSwing and not na(swPH)
@@ -761,6 +853,15 @@ if barstate.isconfirmed
         msLo       := msPL
         msLoT      := time[mssLen]
         msLoBroken := false
+
+    // ── 3b. Higher-timeframe FVGs: one check per closed HTF bar ──────────
+    // A bullish HTF FVG sits below price (target = its top), a bearish one
+    // above price (target = its bottom). Added before the raid scan, so a bar
+    // that already trades through the near edge takes it at once.
+    if useHtfFvg and fvgOkTf and not na(hfT) and hfT != lastHfT
+        lastHfT := hfT
+        if hfDir != 0 and not na(hfTop) and not na(hfBot) and math.round((hfTop - hfBot) / tick) >= htfFvgTk
+            addLevel(hfDir == 1 ? hfTop : hfBot, hfDir == -1, fvgTag, K_HTF, hfT1)
 
     // ── 4. Candle runs (for CISD) ─────────────────────────────────────────
     if close < open
@@ -789,7 +890,8 @@ if barstate.isconfirmed
             bool hit   = not fresh and (lv.isHigh ? high > lv.price : low < lv.price)
             if hit
                 bool rejected = lv.isHigh ? close < lv.price : close > lv.price
-                if not raidClose or rejected
+                bool armable  = lv.kind != K_HTF or htfArm      // HTF FVG rebalance arms only if enabled
+                if armable and (not raidClose or rejected)
                     if lv.isHigh and lv.kind < bsKind
                         bsRaid := true
                         bsKind := lv.kind
@@ -802,7 +904,32 @@ if barstate.isconfirmed
                 pool.remove(i)
 
     // ── 6. Bias engine: raid → CISD / MSS the other way ───────────────────
-    if ssRaid
+    // 6a. Narrative DOL traded through → the hold is released (bias stays; the
+    //     raid → shift logic below decides what happens next). Hold on: a close
+    //     beyond the protected extreme invalidates the bias → neutral.
+    if narrDir != 0
+        bool dolHit = narrDir == 1 ? high > narrPx : low < narrPx
+        bool broken = holdBias and not na(protPx) and (narrDir == 1 ? close < protPx : close > protPx)
+        if broken
+            biasWhy  := "Invalidated · close " + (narrDir == 1 ? "below" : "above") + " protected " + fp(protPx) + " (" + fmtT(time) + ")"
+            bias     := 0
+            protPx   := na
+            narrNote := ""
+        else if dolHit
+            narrNote := narrTag + " " + fp(narrPx) + " reached (" + fmtT(time) + ")"
+        if broken or dolHit
+            narrDir := 0
+            narrPx  := na
+            narrTag := ""
+
+    // 6b. While the bias is held, liquidity taken on the way to the DOL is
+    //     delivery: those raids cannot arm the opposite shift. Raids on the
+    //     other side still arm the same-direction shift (re-confirmation only).
+    bool holdUp = holdBias and narrDir == 1
+    bool holdDn = holdBias and narrDir == -1
+    bool armSs  = ssRaid and not holdDn
+    bool armBs  = bsRaid and not holdUp
+    if armSs
         ssArmed := true
         ssBar   := bar_index
         ssT     := time
@@ -815,7 +942,9 @@ if barstate.isconfirmed
         ssT     := time
         cisdUp  := dnRunOpen
         cisdUpT := dnRunT
-    if bsRaid
+        if raidReset
+            ssBar := bar_index
+    if armBs
         bsArmed := true
         bsBar   := bar_index
         bsT     := time
@@ -828,6 +957,8 @@ if barstate.isconfirmed
         bsT     := time
         cisdDn  := upRunOpen
         cisdDnT := upRunT
+        if raidReset
+            bsBar := bar_index
     if ssArmed and bar_index - ssBar > raidMax
         ssArmed := false
     if bsArmed and bar_index - bsBar > raidMax
@@ -847,18 +978,37 @@ if barstate.isconfirmed
         else
             upShift := false
 
+    // A shift sets (or, while held, re-confirms) the bias. A new bias stores the
+    // protected extreme and the narrative DOL; a re-confirmation keeps the DOL
+    // and only moves the protected extreme to the new raid extreme.
     if upShift
+        bool reUp = holdUp
         bias    := 1
         biasT   := time
-        biasWhy := (cisdBull ? "CISD" : "MSS") + " after " + ssName + " raid (" + str.format_time(time, "HH:mm", tz) + ")"
-        drawShift(1, cisdBull, ssT, ssLow, ssName, cisdBull ? cisdUpT : msHiT, cisdBull ? cisdUp : msHi, biasWhy)
+        protPx  := ssLow
+        if not reUp
+            [nuP, nuT] = findDol(1, close, minFw, false, true, htfNarr)
+            narrDir  := na(nuP) ? 0 : 1
+            narrPx   := nuP
+            narrTag  := nuT
+            narrNote := na(nuP) ? "none ≥ framework at the shift" : ""
+        biasWhy := (cisdBull ? "CISD" : "MSS") + " after " + ssName + " raid (" + str.format_time(time, "HH:mm", tz) + ")" + (reUp ? " · re-confirmed" : "")
+        drawShift(1, cisdBull, ssT, ssLow, ssName, cisdBull ? cisdUpT : msHiT, cisdBull ? cisdUp : msHi, biasWhy + "\nNarrative DOL: " + (narrDir == 1 ? narrTag + " " + fp(narrPx) : narrNote) + "\nProtected: " + fp(protPx))
         ssArmed := false
         bsArmed := false
     if dnShift
+        bool reDn = holdDn
         bias    := -1
         biasT   := time
-        biasWhy := (cisdBear ? "CISD" : "MSS") + " after " + bsName + " raid (" + str.format_time(time, "HH:mm", tz) + ")"
-        drawShift(-1, cisdBear, bsT, bsHigh, bsName, cisdBear ? cisdDnT : msLoT, cisdBear ? cisdDn : msLo, biasWhy)
+        protPx  := bsHigh
+        if not reDn
+            [ndP, ndT] = findDol(-1, close, minFw, false, true, htfNarr)
+            narrDir  := na(ndP) ? 0 : -1
+            narrPx   := ndP
+            narrTag  := ndT
+            narrNote := na(ndP) ? "none ≥ framework at the shift" : ""
+        biasWhy := (cisdBear ? "CISD" : "MSS") + " after " + bsName + " raid (" + str.format_time(time, "HH:mm", tz) + ")" + (reDn ? " · re-confirmed" : "")
+        drawShift(-1, cisdBear, bsT, bsHigh, bsName, cisdBear ? cisdDnT : msLoT, cisdBear ? cisdDn : msLo, biasWhy + "\nNarrative DOL: " + (narrDir == -1 ? narrTag + " " + fp(narrPx) : narrNote) + "\nProtected: " + fp(protPx))
         ssArmed := false
         bsArmed := false
 
@@ -869,20 +1019,41 @@ if barstate.isconfirmed
 
     // ── 7. Pending limit order: cancel or fill ────────────────────────────
     bool filledNow = false
+    int  fillIdx   = -1      // 1-minute bar that filled the order (fill bar resolved on 1m data)
     if T.st == 1
         if winId != T.win
             T.outBars := T.outBars + 1
         bool   touched = T.dir == 1 ? low <= T.entry : high >= T.entry
         float  tgt     = T.dir == 1 ? math.min(T.tp, T.dol) : math.max(T.tp, T.dol)
         bool   tgtHit  = T.dir == 1 ? high >= tgt : low <= tgt
-        string why     = winId != T.win and T.outBars > graceBars ? "window ended" : tgtHit ? "target reached before entry" : biasMode == M_AUTO and bias != T.dir ? "bias changed" : ""
+        // Chart above 1m: walk the bar's 1-minute bars to see whether the entry or
+        // the target came first (both in the same 1-minute bar → target first)
+        int    tgtIdx  = -1
+        if ltfOn and (touched or tgtHit)
+            int nL = ltH.size()
+            for k = 0 to nL - 1
+                float kh = ltH.get(k)
+                float kl = ltL.get(k)
+                if T.dir == 1 ? kh >= tgt : kl <= tgt
+                    tgtIdx := k
+                    break
+                if T.dir == 1 ? kl <= T.entry : kh >= T.entry
+                    fillIdx := k
+                    break
+        bool   ltfRes  = fillIdx >= 0 or tgtIdx >= 0
+        bool   tgtPre  = ltfRes ? tgtIdx >= 0 : tgtHit
+        bool   doFill  = ltfRes ? fillIdx >= 0 : touched
+        bool   biasChg = (biasMode == M_AUTO and bias != T.dir) or (biasMode == M_MDOL and mdDir != T.dir)
+        bool   biasOff = biasMode == M_AUTO and holdBias and bias == 0
+        string why     = winId != T.win and T.outBars > graceBars ? "window ended" : tgtPre ? "target reached before entry" : biasChg ? (biasOff ? "bias invalidated" : "bias changed") : ""
         if why != ""
+            fillIdx := -1
             T.cancelDraw(why)
             lastEvent := "Cancelled " + sideTxt(T.dir) + " · " + why
             if alOther
                 fire(T, "cancel", close, na, why)
             T := Trade.new()
-        else if touched
+        else if doFill
             T.st        := 2
             T.fillT     := time
             T.flatT     := flatTs(time)
@@ -897,8 +1068,24 @@ if barstate.isconfirmed
 
     // ── 8. Open trade: stop, target, time exit ───────────────────────────
     if T.st == 2
-        bool   hitSL  = T.dir == 1 ? low <= T.sl : high >= T.sl
-        bool   hitTP  = not filledNow and (T.dir == 1 ? high >= T.tp : low <= T.tp)
+        bool hitSL = false
+        bool hitTP = false
+        if filledNow and fillIdx >= 0
+            // Fill bar resolved on 1m data: stop / target on the 1-minute bars from the
+            // fill on (the fill's own 1-minute bar can stop out, not reach the target)
+            int nL2 = ltH.size()
+            for k = fillIdx to nL2 - 1
+                float kh = ltH.get(k)
+                float kl = ltL.get(k)
+                bool  ks = T.dir == 1 ? kl <= T.sl : kh >= T.sl
+                bool  kt = k > fillIdx and (T.dir == 1 ? kh >= T.tp : kl <= T.tp)
+                if ks or kt
+                    hitSL := ks and (not kt or bothHit == B_SL)
+                    hitTP := not hitSL
+                    break
+        else
+            hitSL := T.dir == 1 ? low <= T.sl : high >= T.sl
+            hitTP := not filledNow and (T.dir == 1 ? high >= T.tp : low <= T.tp)
         bool   timeUp = useFlat and time_close >= T.flatT
         string reason = ""
         float  exitPx = na
@@ -931,7 +1118,7 @@ if barstate.isconfirmed
 
     // ── 9. New Silver Bullet setup: displacement FVG toward the DOL ─────
     int  fDir    = bullFvg ? 1 : bearFvg ? -1 : 0
-    int  wantDir = biasMode == M_AUTO ? bias : biasMode == M_MAN ? (manualDir == "Bullish" ? 1 : -1) : fDir
+    int  wantDir = biasMode == M_AUTO ? bias : biasMode == M_MAN ? (manualDir == "Bullish" ? 1 : -1) : biasMode == M_MDOL ? mdDir : fDir
     bool inWinOK = winId != 0 and (not fvgAll3 or all3In)
     bool htfPass = not useHtf or not htfOkTf or nz(htfDir) == fDir
     bool canSet  = T.st == 0 or (T.st == 1 and replaceFvg)
@@ -942,19 +1129,53 @@ if barstate.isconfirmed
         float buf  = slBufTk * tick
         float sl   = slMode == S_C1 ? (fDir == 1 ? low[2] - buf : high[2] + buf) : slMode == S_SWING ? (fDir == 1 ? loN - buf : hiN + buf) : (fDir == 1 ? fBot - buf : fTop + buf)
         float risk = (ent - sl) * fDir
-        [dol, dolTag] = findDol(fDir, ent, minFw)
+        // Draw on liquidity: the typed price (Manual DOL), the narrative DOL, or
+        // the nearest qualifying level (non-swing for the new TP modes, legacy
+        // rules for the legacy / Fixed R modes)
+        bool   newTp  = tpMode == T_NARR or tpMode == T_NEAR
+        // Minimum framework = best-case expected delivery: FVG far edge → DOL.
+        // Legacy: entry → DOL, and nearer levels are passed over in the search.
+        bool   fwFar  = fwMode == FW_FAR
+        float  farE   = fDir == 1 ? fBot : fTop
+        float  fwFrom = fwFar ? farE : ent
+        float  fwSrch = fwFar ? 0.0 : minFw
+        float  dol    = na
+        string dolTag = ""
+        if biasMode == M_MDOL
+            dol    := mDolPx
+            dolTag := "Manual DOL"
+        else if newTp and biasMode == M_AUTO and narrDir == fDir
+            dol    := narrPx
+            dolTag := narrTag
+        else
+            [sP, sT] = findDol(fDir, ent, fwSrch, newTp ? false : swingDol, newTp, not newTp or htfNarr)
+            dol    := sP
+            dolTag := sT
+        // DOL inside the framework → no setup (never a silent switch to a farther level)
+        bool  fwOK = not na(dol) and (dol - ent) * fDir > 0 and (dol - fwFrom) * fDir >= minFw
+        // Take-profit level: the DOL, or (Nearest liquidity) the first untaken
+        // level on the way, swings included, capped at the DOL
+        float  tpLvl = dol
+        string tpTag = dolTag
+        if tpMode == T_NEAR and fwOK
+            [qP, qT] = findDol(fDir, ent, fwSrch, true, true, true)
+            if not na(qP) and (qP - dol) * fDir < 0
+                tpLvl := qP
+                tpTag := qT
         float tp   = na
-        if not na(dol)
-            tp := tpMode == T_DOL ? dol - fDir * tpOffTk * tick : math.round_to_mintick(ent + fDir * tpR * risk)
+        if fwOK
+            tp := tpMode == T_R ? math.round_to_mintick(ent + fDir * tpR * risk) : tpLvl - fDir * tpOffTk * tick
         float rr   = risk > 0 and not na(tp) ? (tp - ent) * fDir / risk : na
-        float mid  = (dHi + dLo) / 2
-        bool  pdOK = not usePD or (fDir == 1 ? ent <= mid : ent >= mid)
+        // Premium / discount (optional): dealing range = last HTF expansion leg, or the day range (legacy)
+        bool  pdDay = pdMode == PD_DAY
+        float mid   = pdDay ? (dHi + dLo) / 2 : drMid
+        bool  pdOK  = not usePD or (not pdDay and not htfOkTf) or (not na(mid) and (fDir == 1 ? ent <= mid : ent >= mid))
         if risk > 0 and not na(rr) and rr > 0 and rr >= minRR and pdOK
             if T.st == 1
                 T.cancelDraw("replaced by newer FVG")
-            T := Trade.new(st = 1, dir = fDir, win = winId, entry = ent, sl = sl, tp = tp, dol = dol, dolTag = dolTag, risk = risk, fTop = fTop, fBot = fBot, fvgT = time[2], setupT = time)
+            T := Trade.new(st = 1, dir = fDir, win = winId, entry = ent, sl = sl, tp = tp, dol = dol, dolTag = dolTag, tpTag = tpTag, risk = risk, fTop = fTop, fBot = fBot, fvgT = time[2], setupT = time)
             T.setupDraw()
-            lastEvent := "Setup " + sideTxt(fDir) + " limit @ " + fp(ent) + " → " + dolTag + " (" + str.format_time(time, "HH:mm", tz) + ")"
+            lastEvent := "Setup " + sideTxt(fDir) + " limit @ " + fp(ent) + " → " + tpTag + " (" + str.format_time(time, "HH:mm", tz) + ")"
             evSetup   := true
             if alSetup
                 fire(T, "setup", close, na, "")
@@ -963,17 +1184,21 @@ if barstate.isconfirmed
     if T.st > 0
         T.extendTo(time)
 
-    // ── 11. Expire old levels (age in trading days, max 40 swing levels) ──
+    // ── 11. Expire old levels (age in trading days, max 40 swing and 40 HTF FVG levels)
     int nSw = 0
+    int nHf = 0
     int nP  = pool.size()
     if nP > 0
         for i = nP - 1 to 0
             Liq  lv      = pool.get(i)
-            int  keep    = lv.kind == K_DAY ? dailyKeep : lv.kind == K_WEEK ? 10 : lv.kind == K_NWOG ? 20 : sessKeep
+            int  keep    = lv.kind == K_DAY ? dailyKeep : lv.kind == K_WEEK ? 10 : lv.kind == K_NWOG ? 20 : lv.kind == K_HTF ? htfKeep : sessKeep
             bool tooMany = false
             if lv.kind == K_SW
                 nSw     += 1
                 tooMany := nSw > 40
+            else if lv.kind == K_HTF
+                nHf     += 1
+                tooMany := nHf > 40
             if dayNum - lv.bornDay >= keep or tooMany
                 endLevel(lv, false)
                 pool.remove(i)
@@ -981,11 +1206,13 @@ if barstate.isconfirmed
 // ─────────────────────────────────────────────────────────────────────────────
 // PLOTS
 // ─────────────────────────────────────────────────────────────────────────────
-int dirNow = biasMode == M_AUTO ? bias : biasMode == M_MAN ? (manualDir == "Bullish" ? 1 : -1) : 0
+int dirNow = biasMode == M_AUTO ? bias : biasMode == M_MAN ? (manualDir == "Bullish" ? 1 : -1) : biasMode == M_MDOL ? mdDir : 0
 
 bgcolor(showWin and winId != 0 ? cWin : na, title = "Silver Bullet window")
 plotshape(showRibbon, "Bias ribbon", shape.square, location.bottom, dirNow == 1 ? color.new(cBull, 25) : dirNow == -1 ? color.new(cBear, 25) : color.new(C_NEU, 70), size = size.tiny, display = display.pane)
 plot(bias, "Bias (1 bull / -1 bear)", display = display.data_window)
+plot(narrDir != 0 ? narrPx : na, "Narrative DOL", display = display.data_window)
+plot(protPx, "Protected extreme", display = display.data_window)
 plot(T.st > 0 ? T.entry : na, "Entry", display = display.data_window)
 plot(T.st > 0 ? T.sl : na, "Stop", display = display.data_window)
 plot(T.st > 0 ? T.tp : na, "Target", display = display.data_window)
@@ -1020,7 +1247,7 @@ layoutLevels() =>
                 lv.lb.set_x(xTag)
                 if tpTag and math.abs(lv.price - T.tp) <= math.max(gap, tick)
                     lv.lb.set_text("")
-                    if lv.tag != T.dolTag
+                    if lv.tag != T.tpTag
                         extra += " · " + lv.tag
                 else if not na(anc) and lv.isHigh == ancHi and lv.price - ancPx <= gap
                     ancTxt += " · " + lv.tag
@@ -1052,7 +1279,7 @@ if barstate.islast
         T.extendTo(xt)
         tgE := priceTag(xt, T.entry, (T.st == 1 ? "LIMIT " : "ENTRY ") + fp(T.entry), T.dir == 1 ? cBull : cBear)
         tgS := priceTag(xt, T.sl, "SL " + fp(T.sl), cBear)
-        tgT := priceTag(xt, T.tp, "TP " + fp(T.tp) + " · " + T.dolTag + tpExtra + " · " + str.tostring(tgRR, "0.00") + "R", cBull)
+        tgT := priceTag(xt, T.tp, "TP " + fp(T.tp) + " · " + T.tpTag + tpExtra + " · " + str.tostring(tgRR, "0.00") + "R", cBull)
 
 // ─────────────────────────────────────────────────────────────────────────────
 // DASHBOARD (presentation only — reads engine state, never writes it)
@@ -1067,7 +1294,7 @@ tblPos = switch dashPos
     "Bottom left"   => position.bottom_left
     => position.top_right
 
-var table dash = table.new(tblPos, 6, 24, bgcolor = pBg, frame_color = pLine, frame_width = 1, border_width = 0)
+var table dash = table.new(tblPos, 6, 28, bgcolor = pBg, frame_color = pLine, frame_width = 1, border_width = 0)
 
 // Header row: title + instrument. Returns the next row.
 dHead(int r, string a, string b) =>
@@ -1120,8 +1347,8 @@ nextWindow() =>
     [best, bestD]
 
 if barstate.islast and showDash
-    table.clear(dash, 0, 0, 5, 23)
-    int curDir = biasMode == M_AUTO ? bias : biasMode == M_MAN ? (manualDir == "Bullish" ? 1 : -1) : 0
+    table.clear(dash, 0, 0, 5, 27)
+    int curDir = biasMode == M_AUTO ? bias : biasMode == M_MAN ? (manualDir == "Bullish" ? 1 : -1) : biasMode == M_MDOL ? mdDir : 0
 
     // ── Window ──
     string wSes          = winId == 1 ? sesLon : winId == 2 ? sesAM : sesPM
@@ -1135,23 +1362,47 @@ if barstate.islast and showDash
     // ── Bias ──
     string sBias  = biasMode == M_FVG ? "◆ FVG-LED" : curDir == 1 ? "▲ BULLISH" : curDir == -1 ? "▼ BEARISH" : "◆ NEUTRAL"
     string sBiasS = biasMode == M_FVG ? "◆ FVG" : curDir == 1 ? "▲ BULL" : curDir == -1 ? "▼ BEAR" : "◆ NEUTRAL"
-    string sWhy   = biasMode == M_FVG ? "follows each displacement FVG" : biasMode == M_MAN ? "manual bias" : bias != 0 ? biasWhy : ssArmed ? ssName + " raided · awaiting ▲ shift" : bsArmed ? bsName + " raided · awaiting ▼ shift" : "awaiting raid + shift"
+    bool   heldNow = biasMode == M_AUTO and holdBias and narrDir != 0 and narrDir == bias
+    string sWhy   = biasMode == M_FVG ? "follows each displacement FVG" : biasMode == M_MAN ? "manual bias" : biasMode == M_MDOL ? (mDolPx > 0 ? "side of the Manual DOL " + fp(mDolPx) : "type a Manual DOL price") : bias != 0 ? biasWhy + (heldNow ? " · held" : "") : ssArmed ? ssName + " raided · awaiting ▲ shift" : bsArmed ? bsName + " raided · awaiting ▼ shift" : biasWhy != "" ? biasWhy : "awaiting raid + shift"
     color  cBiasT = curDir == 1 ? inkUi(cBull) : curDir == -1 ? inkUi(cBear) : pMuted
 
     // ── HTF filter ──
     string sHtf = not htfOkTf ? "TF must be > chart" : nz(htfDir) == 1 ? "▲ Bullish (" + htfTf + ")" : nz(htfDir) == -1 ? "▼ Bearish (" + htfTf + ")" : "Undefined (" + htfTf + ")"
     color  cHtf = not htfOkTf ? inkUi(cPend) : nz(htfDir) == 1 ? inkUi(cBull) : nz(htfDir) == -1 ? inkUi(cBear) : pMuted
 
-    // ── Draw on liquidity ──
+    // ── Premium / discount ──
+    float  pdMid = pdMode == PD_DAY ? (dHi + dLo) / 2 : drMid
+    string sPd   = pdMode == PD_DR and not htfOkTf ? "TF must be > chart" : na(pdMid) ? "Undefined (" + htfTf + ")" : "EQ " + fp(pdMid) + " · " + (close > pdMid ? "premium" : close < pdMid ? "discount" : "at EQ") + (pdMode == PD_DAY ? " (day)" : " (" + htfTf + " leg)")
+    string tPd   = pdMode == PD_DAY ? "Equilibrium of the trading-day range" : "Equilibrium (0.5) of the last expansion leg on " + htfTf + (na(drHi) ? "" : ": " + fp(drLo) + " – " + fp(drHi)) + " (previous closed bar)"
+
+    // ── Draw on liquidity · narrative DOL · protected extreme ──
+    string sDolK = "Draw on liq."
     string sDol  = "—"
     string sDolS = "—"
-    if T.st > 0
+    string tDol  = "Nearest untaken liquidity in the bias direction, at least the minimum framework away"
+    if biasMode == M_MDOL
+        sDolK := "Manual DOL"
+        sDol  := mDolPx > 0 ? fp(mDolPx) + " · " + str.tostring(math.abs(mDolPx - close), format.mintick) + " away" : "not set"
+        sDolS := mDolPx > 0 ? fp(mDolPx) : "not set"
+        tDol  := "Typed DOL price: bias = the side of price it is on, TP = this price"
+    else if biasMode == M_AUTO and narrDir != 0
+        sDolK := "Narrative DOL"
+        sDol  := narrTag + " " + fp(narrPx) + " · " + str.tostring(math.abs(narrPx - close), format.mintick) + " away" + (holdBias ? " · held" : "")
+        sDolS := narrTag + " " + fp(narrPx)
+        tDol  := "Set when the shift confirmed the bias: nearest untaken non-swing level in that direction, at least the minimum framework from the shift close." + (holdBias ? " The bias is held until it is traded through." : "")
+    else if T.st > 0
         sDol  := T.dolTag + " " + fp(T.dol)
         sDolS := sDol
+        tDol  := "Draw on liquidity of the live order / trade"
     else if curDir != 0
-        [dp, dt] = findDol(curDir, close, minFw)
+        bool newTpD = tpMode == T_NARR or tpMode == T_NEAR
+        [dp, dt] = findDol(curDir, close, minFw, newTpD ? false : swingDol, newTpD, not newTpD or htfNarr)
         sDol  := na(dp) ? "None ≥ " + str.tostring(minFw, format.mintick) + " away" : dt + " " + fp(dp) + " · " + str.tostring(math.abs(dp - close), format.mintick) + " away"
         sDolS := na(dp) ? "None in range" : dt + " " + fp(dp)
+        if biasMode == M_AUTO and narrNote != ""
+            tDol := "Narrative DOL: " + narrNote + " · showing the nearest level instead"
+    string sProt = biasMode == M_AUTO and not na(protPx) ? fp(protPx) + (bias == 1 ? " · raid low" : bias == -1 ? " · raid high" : "") + (heldNow ? "" : " · not held") : ""
+    string tProt = "Protected extreme: the raid extreme behind the shift." + (holdBias ? " A close beyond it sets the bias to neutral while the bias is held." : " Information only (hold off).")
 
     // ── Status ──
     string sSt  = ""
@@ -1169,7 +1420,7 @@ if barstate.islast and showDash
         sSt := "Done for today · max trades"
     else if winId != 0 and tradesWin >= maxPerWin
         sSt := "Window complete · max trades"
-    else if winId != 0 and biasMode == M_AUTO and bias == 0
+    else if winId != 0 and (biasMode == M_AUTO or biasMode == M_MDOL) and curDir == 0
         sSt := "In window · no bias yet"
     else if winId != 0
         sSt := "Scanning for " + (curDir == 1 ? "bullish " : curDir == -1 ? "bearish " : "") + "FVG"
@@ -1192,7 +1443,7 @@ if barstate.islast and showDash
     if dashLayout == L_STRIP
         dCell(0, "◆ SB", pText, pHead, true, "ICT Silver Bullet · " + syminfo.ticker + " · " + timeframe.period)
         dCell(1, sWinStrip, cWinTxt, na, winId != 0, tWin)
-        dCell(2, sBiasS, cBiasT, na, true, sWhy)
+        dCell(2, sBiasS, cBiasT, na, true, sWhy + (sDolS != "—" ? "\n" + sDolK + ": " + sDol : "") + (sProt != "" ? "\nProtected: " + sProt : ""))
         dCell(3, sSt + (T.st > 0 ? " @ " + fp(T.entry) : ""), stTxt, stBg, pill, tSt)
         dCell(4, fr(S.net), cNet, na, true, "Net R · " + str.tostring(S.n) + " trades · win rate " + sWr + " · PF " + sPf)
         if sWarn != ""
@@ -1206,16 +1457,20 @@ if barstate.islast and showDash
             r := dSub(r, sWhy)
             if useHtf
                 r := dRow(r, "HTF filter", sHtf, cHtf, false, na, "Direction of the last structure break on " + htfTf + " (previous closed bar)")
-            r := dRow(r, "Draw on liq.", sDol, pText, false, na, "Nearest untaken liquidity in the bias direction, at least the minimum framework away")
+            if usePD
+                r := dRow(r, "P / D", sPd, pText, false, na, tPd + ". Longs at or below, shorts at or above (entry price).")
+            r := dRow(r, sDolK, sDol, pText, false, na, tDol)
+            if sProt != ""
+                r := dRow(r, "Protected", sProt, pText, false, na, tProt)
         else
-            r := dRow(r, "DOL", sDolS, pText, false, na, sDol)
+            r := dRow(r, "DOL", sDolS, pText, false, na, sDol + (sProt != "" ? " · protected " + sProt : ""))
         r := dRow(r, "Status", sSt + (dashLayout == L_COMPACT and T.st > 0 ? " @ " + fp(T.entry) : ""), stTxt, pill, stBg, tSt)
         if dashLayout == L_FULL
             // Position card — only while an order or trade is live
             if T.st > 0
                 r := dRow(r, T.st == 1 ? "Limit" : "Entry", fp(T.entry), pText, false, na, "")
                 r := dRow(r, "Stop", fp(T.sl), inkUi(cBear), false, na, "")
-                r := dRow(r, "Target", fp(T.tp) + " · " + T.dolTag, inkUi(cBull), false, na, "R:R " + str.tostring(cardRR, "0.00"))
+                r := dRow(r, "Target", fp(T.tp) + " · " + T.tpTag, inkUi(cBull), false, na, "R:R " + str.tostring(cardRR, "0.00") + (T.tpTag != T.dolTag ? " · DOL " + T.dolTag + " " + fp(T.dol) : ""))
                 if T.st == 2
                     r := dRow(r, "Open P/L", fr(openR), openR >= 0 ? inkUi(cBull) : inkUi(cBear), true, na, "Unrealised, at the current price (display only)")
                 else
