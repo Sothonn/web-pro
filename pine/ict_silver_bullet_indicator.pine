@@ -227,11 +227,9 @@ isFx  = fwAsset == A_FX or (fwAsset == A_AUTO and syminfo.type == "forex")
 pip   = pipSize > 0 ? pipSize : syminfo.type == "forex" ? tick * 10 : tick
 minFw = isFx ? fwPips * pip : fwPts          // minimum framework in price units
 
-// "15" → "15m", "60" → "1H" (level tags)
-tfTxt(string tf) =>
-    int s = timeframe.in_seconds(tf)
-    s < 3600 ? str.tostring(int(s / 60)) + "m" : s < 86400 ? str.tostring(int(s / 3600)) + "H" : tf
-fvgTag = tfTxt(fvgTf) + " FVG"
+// HTF FVG level tag: "15" → "15m FVG", "60" → "1H FVG"
+int    fvgTfSec = timeframe.in_seconds(fvgTf)
+string fvgTag   = (fvgTfSec < 3600 ? str.tostring(int(fvgTfSec / 60)) + "m" : str.tostring(int(fvgTfSec / 3600)) + "H") + " FVG"
 
 // ─────────────────────────────────────────────────────────────────────────────
 // THEME & STYLE (presentation only)

@@ -2,7 +2,7 @@
 
 How `ict_silver_bullet_indicator.pine` looks on the chart, which settings control it, and how to test the redesign in TradingView.
 
-**The trading logic is unchanged.** Everything in this guide is presentation. The model rules are in `SILVER_BULLET_RULES.md`. The display inputs (groups 7–11) are never read by the engine, so changing them cannot move a signal or an alert.
+Everything in this guide is presentation. The model rules, including the PDF-alignment changes (bias hold, narrative DOL, overnight and HTF FVG levels, TP modes, framework, dealing range, fill-bar replay), are in `SILVER_BULLET_RULES.md`; its §9 lists each new setting with its previous-behaviour value. The display inputs (groups 7–11) are never read by the engine, so changing them cannot move a signal or an alert.
 
 ---
 
@@ -66,8 +66,9 @@ The dashboard follows the chart theme automatically (it reads the chart backgrou
 ◆ ICT SILVER BULLET           NQ1! · 1
 Window        ● AM LIVE · 23m left
 Bias          ▲ BULLISH
-              CISD after PDL raid (09:42)
-Draw on liq.  PDH 25891.00 · 61.25 away
+              CISD after NWOG L raid (04:35) · held
+Narrative DOL ODH 25891.00 · 61.25 away · held
+Protected     25578.00 · raid low
 Status        ◌ PENDING LONG            ← tinted pill
 Limit         25830.25
 Stop          25807.75
@@ -99,12 +100,12 @@ Positions: top / middle / bottom × left / right, plus top center and bottom cen
 
 | Group | What it controls | Affects signals? |
 |---|---|---|
-| 1 · Silver Bullet windows | Window times | **Yes** (unchanged) |
-| 2 · Liquidity pools | Which levels feed raids / DOL | **Yes** (unchanged) |
-| 3 · Bias | Bias engine, shift, HTF, P/D filters | **Yes** (unchanged) |
-| 4 · FVG setup & entry | Displacement, FVG size, entry price | **Yes** (unchanged) |
-| 5 · Stop, target & framework | SL / TP / minimum framework | **Yes** (unchanged) |
-| 6 · Trade limits & exits | Per-window / per-day limits, flat time | **Yes** (unchanged) |
+| 1 · Silver Bullet windows | Window times | **Yes** |
+| 2 · Liquidity pools | Which levels feed raids / DOL (now incl. overnight session and HTF FVGs) | **Yes** |
+| 3 · Bias | Bias engine (incl. Manual DOL), hold until DOL, shift, raid timer, HTF, P/D filters | **Yes** |
+| 4 · FVG setup & entry | Displacement, FVG size, all 3 candles in the window, entry price | **Yes** |
+| 5 · Stop, target & framework | SL / TP mode / minimum framework and how it is measured | **Yes** |
+| 6 · Trade limits & exits | Per-window / per-day limits, flat time, fill-bar replay | **Yes** |
 | 7 · Chart display | Window shading + colour, window tags, 9:30 line, raids & shifts, bias ribbon | No |
 | 8 · Liquidity levels (display) | Show levels; Daily / Weekly / Session / NWOG / HTF FVG / Swings; line length; swept / expired history; tag size; price on tags; merge distance; tag offset | No |
 | 9 · Signals & trades | Trade drawings; label style (Detailed / Compact / Arrow only) and size; fill marker; live price tags; keep cancelled setups; R:R zone transparency | No |
@@ -112,7 +113,7 @@ Positions: top / middle / bottom × left / right, plus top center and bottom cen
 | 11 · Colors | Bull, Bear, Pending, FVG, Buy-side, Sell-side | No |
 | 12 · Alerts | alert() format, JSON extras, event toggles | Alert content (unchanged) |
 
-Groups 1–6 and 12 are unchanged in default, title, options and limits. Some inputs gained a tooltip. Display defaults that changed: level lines are short, level tags are Tiny, and the FVG and Sell-side colours are new. To get the old look back, set *Line length* to *Extend to chart edge*, *Tag size* to *Small*, *FVG* to `#5B7CFA` and *Sell-side* to `#C2185B`.
+Group 12 is unchanged. Groups 1–6 changed in the PDF-alignment update (new settings and defaults: see `SILVER_BULLET_RULES.md` §9). Display defaults that changed: level lines are short, level tags are Tiny, and the FVG and Sell-side colours are new. To get the old look back, set *Line length* to *Extend to chart edge*, *Tag size* to *Small*, *FVG* to `#5B7CFA` and *Sell-side* to `#C2185B`.
 
 ---
 
@@ -134,8 +135,8 @@ The redesign was checked offline. It passed the `pynescript` Pine grammar parse,
 - [ ] **Re-create your alerts.** An existing alert keeps running the script version it was created with.
 - [ ] Use a 1-minute NQ1! or ES1! chart with plenty of history loaded.
 
-**Signals unchanged (side-by-side)**
-- [ ] Add the original (from `main`) and the redesign to the same chart, with the original's dashboard on the left and the new one on the right.
+**Signals vs. the previous version (side-by-side)**
+- [ ] Add the previous version and this one to the same chart, with the previous dashboard on the left and the new one on the right. Set every setting in `SILVER_BULLET_RULES.md` §9 to its *previous behaviour* value on the new copy; then the checks below must match exactly. With the new defaults they are expected to differ.
 - [ ] Trades, W / L, win rate, profit factor, net R and net R per window match exactly.
 - [ ] Setup, fill and exit labels appear on the same bars, at the same prices.
 - [ ] Bias text and the DOL tag / price match between the two dashboards.
