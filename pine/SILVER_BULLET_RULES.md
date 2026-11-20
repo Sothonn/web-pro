@@ -27,7 +27,7 @@ Common sequence in all 7 charts: **raid of liquidity → shift the other way (MS
 | 3 | Bias | **Bullish** = sell-side raid followed within 60 bars by a bullish **CISD or MSS**. **Bearish** = mirror. Resets every trading day. **Hold bias until DOL** (on): the shift stores a *protected extreme* and a *narrative DOL*, and the bias is held until that DOL is traded through. While held, raids in the bias direction are delivery (they cannot arm the opposite shift); raids on the other side can only re-confirm the bias and move the protected extreme. A close beyond the protected extreme → **neutral**. From neutral, or once the DOL is reached, any raid (swing raids included) + shift sets the bias as before. |
 | 4 | DOL | **Narrative DOL**: fixed when the shift sets the bias = nearest untaken **non-swing** level in that direction (daily, weekly, session, NWOG …) that is **≥ minimum framework** from the shift close. Setup target: nearest untaken level in the trade direction ≥ minimum framework from the entry (swings count for raids, not as targets). **Manual DOL** mode: the price you type. |
 | 5 | Window | Setups only inside enabled windows. |
-| 6 | Setup | **Displacement FVG** toward the DOL, confirmed when candle 3 closes inside the window. A limit order is placed. |
+| 6 | Setup | **Displacement FVG** toward the DOL **formed within the window**: all three FVG candles are inside the window. A limit order is placed when candle 3 closes. |
 | 7 | Entry | Limit at the FVG **near edge** (first touch). Filled when a later bar trades into it. |
 | 8 | Stop loss | Beyond **FVG candle 1** (+1 tick). |
 | 9 | Take profit | The **DOL**. |
@@ -110,3 +110,4 @@ Every change from the PDF-alignment update is a setting. The default is the PDF-
 |---|---|---|---|
 | 1 | **Hold bias until DOL** (3) | On — bias held until the narrative DOL is traded through; close beyond the protected extreme → neutral | Off — any raid + shift flips the bias at once |
 | 1 | **Bias engine → Manual DOL** (3) + *Manual DOL price* | Optional mode | — (new mode; *Raid + shift* is still the default engine) |
+| 2 | **All 3 FVG candles must be inside the window** (4) | On — the FVG is formed within the window | Off — candle 3 inside the window is enough (candles 1–2 may precede the window open) |

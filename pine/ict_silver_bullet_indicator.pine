@@ -75,7 +75,7 @@ usePD     = input.bool(false, "Premium / discount filter (day range)", group = G
 G_SET      = "4 · FVG setup & entry"
 dispMult   = input.float(1.0, "Displacement: middle candle body ≥ × ATR(14)", minval = 0.0, step = 0.1, group = G_SET, tooltip = "ATR is read before the displacement candle, so the move itself does not inflate it.")
 minFvgTk   = input.int(1, "Min FVG size (ticks)", minval = 1, group = G_SET)
-fvgAll3    = input.bool(false, "All 3 FVG candles must be inside the window", group = G_SET, tooltip = "Off: the FVG counts when its 3rd candle closes inside the window.")
+fvgAll3    = input.bool(true, "All 3 FVG candles must be inside the window", group = G_SET, tooltip = "On (PDF: the FVG is formed within the window): candles 1, 2 and 3 must all be inside the window.\nOff: the FVG counts when its 3rd candle closes inside the window (previous default).")
 E_EDGE     = "FVG near edge (first touch)"
 E_CE       = "FVG 50% (CE)"
 E_FAR      = "FVG far edge"
