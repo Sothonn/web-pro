@@ -54,7 +54,7 @@ sesOn     = input.session("1800-0930", "", inline = "on", group = G_LIQ, tooltip
 sessKeep  = input.int(2, "↳ keep session & swing levels (trading days)", minval = 1, maxval = 10, group = G_LIQ)
 useSwing  = input.bool(true, "Intraday swing highs / lows (engineered liquidity)", group = G_LIQ)
 swLen     = input.int(10, "↳ swing strength (bars each side)", minval = 2, maxval = 50, group = G_LIQ, tooltip = "A swing is confirmed only after this many bars close on its right side (no repaint).")
-swingDol  = input.bool(false, "↳ swings may also be the DOL target", group = G_LIQ, tooltip = "Off: swing highs/lows count as raids (for bias) but the target is a daily, weekly, session or NWOG level.")
+swingDol  = input.bool(false, "↳ swings may also be the DOL target", group = G_LIQ, tooltip = "Used by the legacy take-profit mode (and Fixed R) only. Off: swing highs/lows count as raids (for bias) but the target is a non-swing level.\nThe Narrative DOL never uses swings; the Nearest-liquidity take profit always includes them.")
 useHtfFvg = input.bool(true, "Higher-timeframe FVGs (inefficiencies)", inline = "hf", group = G_LIQ, tooltip = "PDF: higher-timeframe inefficiencies are a draw on liquidity. Every unfilled FVG on this timeframe, taken from closed HTF bars only (no repaint), is a DOL candidate at its near edge: the bottom of a bearish FVG above price, the top of a bullish FVG below. Price trading through that edge takes it.\nOff: not used (previous behaviour).")
 fvgTf     = input.timeframe("15", "", options = ["15", "60"], inline = "hf", group = G_LIQ)
 htfFvgTk  = input.int(1, "↳ min HTF FVG size (ticks)", minval = 1, group = G_LIQ)
@@ -97,9 +97,11 @@ S_FAR     = "Beyond FVG far edge"
 slMode    = input.string(S_C1, "Stop loss", options = [S_C1, S_SWING, S_FAR], group = G_RISK)
 slSwingLb = input.int(10, "↳ swing lookback (bars)", minval = 3, maxval = 100, group = G_RISK)
 slBufTk   = input.int(1, "↳ stop buffer (ticks)", minval = 0, group = G_RISK)
-T_DOL     = "Draw on liquidity"
+T_NARR    = "Narrative DOL"
+T_NEAR    = "Nearest liquidity incl. swings, capped at narrative DOL"
+T_DOL     = "Nearest level ≥ framework (legacy)"
 T_R       = "Fixed R multiple"
-tpMode    = input.string(T_DOL, "Take profit", options = [T_DOL, T_R], group = G_RISK)
+tpMode    = input.string(T_NARR, "Take profit", options = [T_NARR, T_NEAR, T_DOL, T_R], group = G_RISK, tooltip = "Narrative DOL (PDF): the target is the DOL the bias is drawn to (set at the shift; with Manual DOL the typed price). If no narrative DOL is set, the nearest untaken non-swing level beyond the entry.\nNearest liquidity: the first untaken level on the way, swings included, never beyond the narrative DOL.\nNearest level ≥ framework (legacy): previous behaviour; swings only if 'swings may also be the DOL target' is on.\nFixed R multiple: entry ± R × risk (the DOL still has to exist).")
 tpR       = input.float(2.0, "↳ R multiple", minval = 0.5, step = 0.25, group = G_RISK)
 tpOffTk   = input.int(0, "↳ front-run the DOL by (ticks)", minval = 0, group = G_RISK)
 minRR     = input.float(0.0, "Min reward : risk (0 = off)", minval = 0.0, step = 0.25, group = G_RISK)
@@ -284,6 +286,7 @@ type Trade
     float  tp      = na
     float  dol     = na
     string dolTag  = ""
+    string tpTag   = ""    // tag of the level the take profit sits on
     float  risk    = na
     float  fTop    = na
     float  fBot    = na
@@ -534,11 +537,11 @@ method add(Stats s, float r) =>
 sigText(Trade t, bool filled) =>
     string arw = t.dir == 1 ? "▲" : "▼"
     string act = t.dir == 1 ? "BUY" : "SELL"
-    sigStyle == SG_ARROW ? arw : sigStyle == SG_COMPACT ? arw + " " + act : arw + " " + act + (filled ? "" : " LIMIT") + " · " + winName(t.win) + " → " + t.dolTag
+    sigStyle == SG_ARROW ? arw : sigStyle == SG_COMPACT ? arw + " " + act : arw + " " + act + (filled ? "" : " LIMIT") + " · " + winName(t.win) + " → " + t.tpTag
 
 tradeTip(Trade t, string state) =>
     float rr = (t.tp - t.entry) * t.dir / t.risk
-    "Silver Bullet " + winName(t.win) + " · " + sideTxt(t.dir) + "\n" + state + "\n\nEntry " + fp(t.entry) + "\nStop " + fp(t.sl) + "\nTarget " + fp(t.tp) + "\nDOL " + t.dolTag + " " + fp(t.dol) + "\nR:R " + str.tostring(rr, "0.00")
+    "Silver Bullet " + winName(t.win) + " · " + sideTxt(t.dir) + "\n" + state + "\n\nEntry " + fp(t.entry) + "\nStop " + fp(t.sl) + "\nTarget " + fp(t.tp) + (t.tpTag != t.dolTag ? " · " + t.tpTag : "") + "\nDOL " + t.dolTag + " " + fp(t.dol) + "\nR:R " + str.tostring(rr, "0.00")
 
 shortWhy(string why) => why == "window ended" ? "window ended" : why == "target reached before entry" ? "DOL hit first" : why == "bias changed" ? "bias flip" : why == "bias invalidated" ? "bias void" : why == "replaced by newer FVG" ? "replaced" : why
 
@@ -1051,29 +1054,44 @@ if barstate.isconfirmed
         float buf  = slBufTk * tick
         float sl   = slMode == S_C1 ? (fDir == 1 ? low[2] - buf : high[2] + buf) : slMode == S_SWING ? (fDir == 1 ? loN - buf : hiN + buf) : (fDir == 1 ? fBot - buf : fTop + buf)
         float risk = (ent - sl) * fDir
-        // Draw on liquidity: the typed price (Manual DOL) or the nearest qualifying level
+        // Draw on liquidity: the typed price (Manual DOL), the narrative DOL, or
+        // the nearest qualifying level (non-swing for the new TP modes, legacy
+        // rules for the legacy / Fixed R modes)
+        bool   newTp  = tpMode == T_NARR or tpMode == T_NEAR
         float  dol    = na
         string dolTag = ""
         if biasMode == M_MDOL
             dol    := mDolPx
             dolTag := "Manual DOL"
+        else if newTp and biasMode == M_AUTO and narrDir == fDir
+            dol    := narrPx
+            dolTag := narrTag
         else
-            [sP, sT] = findDol(fDir, ent, minFw, swingDol, false)
+            [sP, sT] = findDol(fDir, ent, minFw, newTp ? false : swingDol, newTp)
             dol    := sP
             dolTag := sT
         bool  fwOK = not na(dol) and (dol - ent) * fDir >= minFw
+        // Take-profit level: the DOL, or (Nearest liquidity) the first untaken
+        // level on the way, swings included, capped at the DOL
+        float  tpLvl = dol
+        string tpTag = dolTag
+        if tpMode == T_NEAR and fwOK
+            [qP, qT] = findDol(fDir, ent, minFw, true, true)
+            if not na(qP) and (qP - dol) * fDir < 0
+                tpLvl := qP
+                tpTag := qT
         float tp   = na
         if fwOK
-            tp := tpMode == T_DOL ? dol - fDir * tpOffTk * tick : math.round_to_mintick(ent + fDir * tpR * risk)
+            tp := tpMode == T_R ? math.round_to_mintick(ent + fDir * tpR * risk) : tpLvl - fDir * tpOffTk * tick
         float rr   = risk > 0 and not na(tp) ? (tp - ent) * fDir / risk : na
         float mid  = (dHi + dLo) / 2
         bool  pdOK = not usePD or (fDir == 1 ? ent <= mid : ent >= mid)
         if risk > 0 and not na(rr) and rr > 0 and rr >= minRR and pdOK
             if T.st == 1
                 T.cancelDraw("replaced by newer FVG")
-            T := Trade.new(st = 1, dir = fDir, win = winId, entry = ent, sl = sl, tp = tp, dol = dol, dolTag = dolTag, risk = risk, fTop = fTop, fBot = fBot, fvgT = time[2], setupT = time)
+            T := Trade.new(st = 1, dir = fDir, win = winId, entry = ent, sl = sl, tp = tp, dol = dol, dolTag = dolTag, tpTag = tpTag, risk = risk, fTop = fTop, fBot = fBot, fvgT = time[2], setupT = time)
             T.setupDraw()
-            lastEvent := "Setup " + sideTxt(fDir) + " limit @ " + fp(ent) + " → " + dolTag + " (" + str.format_time(time, "HH:mm", tz) + ")"
+            lastEvent := "Setup " + sideTxt(fDir) + " limit @ " + fp(ent) + " → " + tpTag + " (" + str.format_time(time, "HH:mm", tz) + ")"
             evSetup   := true
             if alSetup
                 fire(T, "setup", close, na, "")
@@ -1145,7 +1163,7 @@ layoutLevels() =>
                 lv.lb.set_x(xTag)
                 if tpTag and math.abs(lv.price - T.tp) <= math.max(gap, tick)
                     lv.lb.set_text("")
-                    if lv.tag != T.dolTag
+                    if lv.tag != T.tpTag
                         extra += " · " + lv.tag
                 else if not na(anc) and lv.isHigh == ancHi and lv.price - ancPx <= gap
                     ancTxt += " · " + lv.tag
@@ -1177,7 +1195,7 @@ if barstate.islast
         T.extendTo(xt)
         tgE := priceTag(xt, T.entry, (T.st == 1 ? "LIMIT " : "ENTRY ") + fp(T.entry), T.dir == 1 ? cBull : cBear)
         tgS := priceTag(xt, T.sl, "SL " + fp(T.sl), cBear)
-        tgT := priceTag(xt, T.tp, "TP " + fp(T.tp) + " · " + T.dolTag + tpExtra + " · " + str.tostring(tgRR, "0.00") + "R", cBull)
+        tgT := priceTag(xt, T.tp, "TP " + fp(T.tp) + " · " + T.tpTag + tpExtra + " · " + str.tostring(tgRR, "0.00") + "R", cBull)
 
 // ─────────────────────────────────────────────────────────────────────────────
 // DASHBOARD (presentation only — reads engine state, never writes it)
@@ -1288,7 +1306,8 @@ if barstate.islast and showDash
         sDolS := sDol
         tDol  := "Draw on liquidity of the live order / trade"
     else if curDir != 0
-        [dp, dt] = findDol(curDir, close, minFw, swingDol, false)
+        bool newTpD = tpMode == T_NARR or tpMode == T_NEAR
+        [dp, dt] = findDol(curDir, close, minFw, newTpD ? false : swingDol, newTpD)
         sDol  := na(dp) ? "None ≥ " + str.tostring(minFw, format.mintick) + " away" : dt + " " + fp(dp) + " · " + str.tostring(math.abs(dp - close), format.mintick) + " away"
         sDolS := na(dp) ? "None in range" : dt + " " + fp(dp)
         if biasMode == M_AUTO and narrNote != ""
@@ -1360,7 +1379,7 @@ if barstate.islast and showDash
             if T.st > 0
                 r := dRow(r, T.st == 1 ? "Limit" : "Entry", fp(T.entry), pText, false, na, "")
                 r := dRow(r, "Stop", fp(T.sl), inkUi(cBear), false, na, "")
-                r := dRow(r, "Target", fp(T.tp) + " · " + T.dolTag, inkUi(cBull), false, na, "R:R " + str.tostring(cardRR, "0.00"))
+                r := dRow(r, "Target", fp(T.tp) + " · " + T.tpTag, inkUi(cBull), false, na, "R:R " + str.tostring(cardRR, "0.00") + (T.tpTag != T.dolTag ? " · DOL " + T.dolTag + " " + fp(T.dol) : ""))
                 if T.st == 2
                     r := dRow(r, "Open P/L", fr(openR), openR >= 0 ? inkUi(cBull) : inkUi(cBear), true, na, "Unrealised, at the current price (display only)")
                 else
