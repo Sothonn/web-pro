@@ -2,7 +2,7 @@
 
 How `ict_silver_bullet_indicator.pine` looks on the chart, which settings control it, and how to test the redesign in TradingView.
 
-Everything in this guide is presentation. The model rules, including the PDF-alignment changes (bias hold, narrative DOL, overnight and HTF FVG levels, TP modes, framework, dealing range, fill-bar replay), are in `SILVER_BULLET_RULES.md`; its §9 lists each new setting with its previous-behaviour value. The display inputs (groups 7–11) are never read by the engine, so changing them cannot move a signal or an alert.
+Everything in this guide is presentation. The model rules, including the v2 presets (group 0) and the PDF-alignment changes, are in `SILVER_BULLET_RULES.md`; its §8 lists what each preset sets and §9 how to get earlier behaviour back. The backtest behind the presets is `BACKTEST_RESULTS.md`. The display inputs (groups 7–11) are never read by the engine, so changing them cannot move a signal or an alert.
 
 ---
 
@@ -64,33 +64,34 @@ The dashboard follows the chart theme automatically (it reads the chart backgrou
 
 ```
 ◆ ICT SILVER BULLET           NQ1! · 1
-Window        ● AM LIVE · 23m left
+Preset        NQ · PM                   ← hover: preset, cost
+Window        ● PM LIVE · 23m left
 Bias          ▲ BULLISH
-              CISD after NWOG L raid (04:35) · held
+              CISD after NYAM L raid (13:41) · held
 Narrative DOL ODH 25891.00 · 61.25 away · held
-Protected     25578.00 · raid low
+Protected     25770.00 · raid low
 Status        ◌ PENDING LONG            ← tinted pill
 Limit         25830.25
-Stop          25807.75
-Target        25891.00 · PDH
-R:R           2.70
+Stop          25769.75                  ← protected extreme − 1 tick
+Target        25890.75 · 1R              ← 1R, below the DOL
+R:R           1.00
 PERFORMANCE
 Today         1 / 3 trades
 Trades        12 · 7W / 5L
 Win rate      58.3%
 Profit factor 1.85
 Net R         +6.40R
-  London      +1.00R (3)
-  AM          +4.40R (6)
-  PM          +1.00R (3)
-Last event    Setup LONG limit @ 25830.25 → PDH (10:12)
+  London      +0.00R (0)
+  AM          +0.00R (0)
+  PM          +6.40R (12)
+Last event    Setup LONG limit @ 25830.25 → 1R (14:12)
 ```
 
 The position card (Limit / Entry, Stop, Target, R:R or Open P/L) appears only while an order or trade is live. The HTF row appears only when the HTF filter is on. The timeframe warning row appears only when it applies.
 
 **Compact**: header, Window, Bias, DOL, Status (with entry price), and one line of Net R · win rate · PF. Hover a row for its detail.
 
-**Strip (one row)**: `◆ SB | ● AM LIVE | ▲ BULL | ◌ PENDING LONG @ 25830.25 | +6.40R`. This is meant for small screens; put it at *Top center* or *Bottom center*.
+**Strip (one row)**: `◆ SB | ● PM LIVE | ▲ BULL | ◌ PENDING LONG @ 25830.25 | +6.40R` (hover ◆ SB for the preset). This is meant for small screens; put it at *Top center* or *Bottom center*.
 
 Positions: top / middle / bottom × left / right, plus top center and bottom center. Sizes: Tiny, Small, Normal, Large. Background transparency is 0–90.
 
@@ -100,7 +101,8 @@ Positions: top / middle / bottom × left / right, plus top center and bottom cen
 
 | Group | What it controls | Affects signals? |
 |---|---|---|
-| 1 · Silver Bullet windows | Window times | **Yes** |
+| 0 · Preset & costs | Preset (Auto / NQ PM / NQ AM / EURUSD / XAUUSD / Custom) and spread / slippage. A preset overrides the window, bias, stop and target choices of groups 1–6 | **Yes** |
+| 1 · Silver Bullet windows | Window times (which windows are used comes from the preset unless Custom) | **Yes** |
 | 2 · Liquidity pools | Which levels feed raids / DOL (now incl. overnight session and HTF FVGs) | **Yes** |
 | 3 · Bias | Bias engine (incl. Manual DOL), hold until DOL, shift, raid timer, HTF, P/D filters | **Yes** |
 | 4 · FVG setup & entry | Displacement, FVG size, all 3 candles in the window, entry price | **Yes** |
@@ -113,7 +115,7 @@ Positions: top / middle / bottom × left / right, plus top center and bottom cen
 | 11 · Colors | Bull, Bear, Pending, FVG, Buy-side, Sell-side | No |
 | 12 · Alerts | alert() format, JSON extras, event toggles | Alert content (unchanged) |
 
-Group 12 is unchanged. Groups 1–6 changed in the PDF-alignment update (new settings and defaults: see `SILVER_BULLET_RULES.md` §9). Display defaults that changed: level lines are short, level tags are Tiny, and the FVG and Sell-side colours are new. To get the old look back, set *Line length* to *Extend to chart edge*, *Tag size* to *Small*, *FVG* to `#5B7CFA` and *Sell-side* to `#C2185B`.
+Group 12 is unchanged. Group 0 is new in v2; groups 1–6 gained the v2 settings (swing-raid filter, narrative DOL choice, shift displacement, protected-extreme stop, R target capped at the DOL) — see `SILVER_BULLET_RULES.md` §8–9. Display defaults that changed: level lines are short, level tags are Tiny, and the FVG and Sell-side colours are new. To get the old look back, set *Line length* to *Extend to chart edge*, *Tag size* to *Small*, *FVG* to `#5B7CFA` and *Sell-side* to `#C2185B`.
 
 ---
 
@@ -133,10 +135,11 @@ The redesign was checked offline. It passed the `pynescript` Pine grammar parse,
 - [ ] Paste the script into the Pine Editor, save, and confirm it compiles with no errors. Warnings are fine.
 - [ ] **Remove the old copy from the chart and add the new one.** Inputs were reorganised, so settings saved with the old version may land on the wrong fields.
 - [ ] **Re-create your alerts.** An existing alert keeps running the script version it was created with.
-- [ ] Use a 1-minute NQ1! or ES1! chart with plenty of history loaded.
+- [ ] Use a 1-minute chart (the presets were tested on 1 minute) with plenty of history loaded.
+- [ ] The Preset row shows the expected preset: NQ1! → *NQ · PM*, EURUSD → *FX · Lon+PM*, XAUUSD → *Gold · Lon*; only those windows are shaded.
 
 **Signals vs. the previous version (side-by-side)**
-- [ ] Add the previous version and this one to the same chart, with the previous dashboard on the left and the new one on the right. Set every setting in `SILVER_BULLET_RULES.md` §9 to its *previous behaviour* value on the new copy; then the checks below must match exactly. With the new defaults they are expected to differ.
+- [ ] Add the previous version and this one to the same chart, with the previous dashboard on the left and the new one on the right. On the new copy set **Preset → Custom**, **Spread / slippage → 0**, and every setting in `SILVER_BULLET_RULES.md` §9 to its *v1* value; then the checks below must match exactly. With a preset they are expected to differ.
 - [ ] Trades, W / L, win rate, profit factor, net R and net R per window match exactly.
 - [ ] Setup, fill and exit labels appear on the same bars, at the same prices.
 - [ ] Bias text and the DOL tag / price match between the two dashboards.
