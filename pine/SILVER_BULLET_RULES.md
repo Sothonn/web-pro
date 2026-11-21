@@ -84,9 +84,16 @@ Common sequence: **raid of liquidity → shift the other way (MSS / CISD / displ
 
 ## 6. Dashboard
 
-Preset (with the cost in the tooltip) · Window (live with minutes left / next with countdown) · Bias + reason (`· held` while the hold is on) · HTF filter (when on) · P / D equilibrium and side (when the filter is on) · **Narrative DOL** · **Protected** extreme · Status · position card while a trade is live (entry, stop, target, R:R or open P/L) · trades today · total trades (W/L) · **win rate** · **profit factor** · **net R** · net R per window · last event. A warning appears when a preset runs on a chart other than 1 minute.
+EchoFi-style cards (v3 UI), all built from values the indicator already computes:
 
-Three layouts: **Full**, **Compact** and **Strip (one row)**. Visual language, settings and the TradingView test checklist are in `VISUAL_GUIDE.md`.
+- **Header** — instrument and timeframe; active preset and cost.
+- **Market** — bias and its reason (`Held` while the hold is on); HTF order flow and premium / discount of the previous closed HTF bar (marked `· filter` when that filter is on, otherwise information only).
+- **Signal** — *Buy* / *Sell* / *No signal*, the status (limit pending, in trade, scanning, waiting …) and the confirmation chain raid → shift → DOL → window → FVG → fill.
+- **Levels** — limit / entry, stop (with risk), target (with its tag), R:R or open P/L and a stop → target meter while a trade is open, **Narrative DOL** (distance, held), **Protected** extreme.
+- **Windows** — London / AM / PM: off, minutes until open, or minutes left while live.
+- **Performance** — **net R**, **win rate**, **profit factor**, W/L, trades today, net R per window, last event.
+
+A warning appears when a preset runs on a chart other than 1 minute. Three layouts: **Full**, **Compact** and **Strip**. Visual language, colour tokens, settings and the TradingView test checklist are in `VISUAL_GUIDE.md`.
 
 The dashboard statistics cover only the bars TradingView has loaded (a few weeks of 1-minute data) — far fewer trades than the 3-year study, so expect them to differ from `BACKTEST_RESULTS.md`.
 
